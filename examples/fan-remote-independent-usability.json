@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "id": "fan-remote-independent-usability",
+  "version": "1.1",
+  "title": "风扇遥控器按键可用性测试（独立样本）",
+  "description": "每位参与者只测试一款遥控器，按样品分组比较可用性。",
+  "sampleGroupField": "sample",
+  "recordLabelField": "sample",
+  "fields": [
+    {
+      "id": "sample",
+      "type": "singleChoice",
+      "label": "本次测试样品",
+      "required": true,
+      "options": [
+        {
+          "id": "a",
+          "label": "A 款遥控器"
+        },
+        {
+          "id": "b",
+          "label": "B 款遥控器"
+        },
+        {
+          "id": "c",
+          "label": "C 款遥控器"
+        }
+      ]
+    },
+    {
+      "id": "power-on",
+      "type": "timedTask",
+      "label": "打开风扇",
+      "required": true,
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "stage": "直觉操作"
+    },
+    {
+      "id": "speed-two",
+      "type": "timedTask",
+      "label": "把风速从一档调到二档",
+      "required": true,
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "stage": "直觉操作"
+    },
+    {
+      "id": "timer-one-hour",
+      "type": "timedTask",
+      "label": "设定 1 小时后关机",
+      "required": true,
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "stage": "直觉操作"
+    },
+    {
+      "id": "learning",
+      "type": "section",
+      "label": "统一学习",
+      "description": "演示本次所选遥控器的开机、调风速和设定时操作。"
+    },
+    {
+      "id": "power-on-learned",
+      "type": "timedTask",
+      "label": "打开风扇",
+      "required": true,
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "stage": "学习后操作"
+    },
+    {
+      "id": "speed-two-learned",
+      "type": "timedTask",
+      "label": "把风速从一档调到二档",
+      "required": true,
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "stage": "学习后操作"
+    },
+    {
+      "id": "timer-one-hour-learned",
+      "type": "timedTask",
+      "label": "设定 1 小时后关机",
+      "required": true,
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "stage": "学习后操作"
+    },
+    {
+      "id": "convenience",
+      "type": "number",
+      "label": "操作有多便捷？",
+      "description": "1 分很不便捷，5 分很便捷。可填一位小数。",
+      "integer": false
+    },
+    {
+      "id": "feedback",
+      "type": "number",
+      "label": "按键反馈有多清楚？",
+      "description": "1 分很不清楚，5 分很清楚。可填一位小数。",
+      "integer": false
+    }
+  ],
+  "analyses": [
+    {
+      "type": "timedTaskSummary",
+      "fields": [
+        {
+          "id": "power-on"
+        },
+        {
+          "id": "speed-two"
+        },
+        {
+          "id": "timer-one-hour"
+        },
+        {
+          "id": "power-on-learned"
+        },
+        {
+          "id": "speed-two-learned"
+        },
+        {
+          "id": "timer-one-hour-learned"
+        }
+      ]
+    },
+    {
+      "type": "scoreSummary",
+      "fields": [
+        {
+          "id": "convenience"
+        },
+        {
+          "id": "feedback"
+        }
+      ]
+    }
+  ]
+}

@@ -27,6 +27,7 @@ AuNote 是一个主要在 iPhone 上使用的本地离线 PWA，帮助研究人�
 - `js/questionnaire-schema.js`：schemaVersion 1 问卷与分析配置校验。
 - `js/question-reorder.js`：手机端长按拖动排序。
 - `tools/validate-questionnaire.mjs`：用与PWA一致的校验逻辑预检AI生成问卷。
+- `tools/preview-questionnaire.mjs`：从交付的问卷 JSON 生成可离线打开的 HTML 预览，供用户在导入前逐页确认。
 - `docs/image-range-heatmap-analysis.md` 与 `tools/render-image-range-heatmaps.py`：从导出XLSX离线复现人数热力图；不要提交参与者数据或输出图。
 - `docs/questionnaire-template.md`：现役问卷 JSON 格式说明。
 - `js/image-angle.js` 与 `docs/image-angle-preview.md`：图片二维角度采集、极坐标直方图、Excel复现口径；示例JSON只供手动导入，不能自动安装到现有用户库。
@@ -67,6 +68,6 @@ AuNote 是一个主要在 iPhone 上使用的本地离线 PWA，帮助研究人�
 ## 当前状态
 
 - 新设备或新 AI 接手前先读 `docs/HANDOFF.md`，并检查当前分支与 GitHub 远端差异；不要把已部署的独立 Beta 站点误认为 Beta 源码已上传 GitHub。
-- 本次发布版本：V1.5（可用性测试支持、问卷选择与管理更新）。实时发布状态以 GitHub 部署及站点版本为准。独立测试 PWA 为 V1.4.2-beta.5，使用独立路径及数据库。
+- 正式版的发布与部署以 GitHub Pages 和 `js/app.js` 的版本为准。独立测试 PWA 为 V1.4.2-beta.5，使用独立路径及数据库。
 - 正式版 GitHub Pages：`https://harryauu999.github.io/field-research-data-tool/`；Beta GitHub Pages：`https://harryauu999.github.io/aunote-beta/`。
 - 当前问卷、支持题型和分析配置以代码及 `docs/questionnaire-template.md` 为准。

@@ -12,6 +12,14 @@
     "version": { "$ref": "#/$defs/nonEmptyString" },
     "title": { "$ref": "#/$defs/nonEmptyString" },
     "description": { "type": "string" },
+    "comparisonOrder": {
+      "const": "alternate",
+      "description": "显式启用后按参与者交替 A→B、B→A，该顺序应用于各阶段。公共题可以放在两个阶段之间。"
+    },
+    "sampleGroupField": {
+      "$ref": "#/$defs/nonEmptyString",
+      "description": "独立样本的分组题目 ID，引用单独占据第一页的必填单选题。各选项为样品。"
+    },
     "recordLabelField": {
       "$ref": "#/$defs/nonEmptyString",
       "description": "样本列表中用作样本名称的题目ID；省略时AuNote按兼容规则自动选择。"
@@ -110,6 +118,8 @@
         "type": { "type": "string" },
         "label": { "$ref": "#/$defs/nonEmptyString" },
         "description": { "type": "string" },
+        "variant": { "enum": ["A", "B"], "description": "题目所属方案。题目名称中的独立方案字母加粗并用对应颜色强调。" },
+        "comparisonBlock": { "$ref": "#/$defs/nonEmptyString", "description": "A/B 交替的阶段标识，需配合 variant 使用。连续同标识的单方案页组成一个阶段。A、B 同页时省略。" },
         "required": { "type": "boolean", "default": false },
         "page": {
           "$ref": "#/$defs/nonEmptyString",

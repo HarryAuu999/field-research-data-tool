@@ -94,6 +94,8 @@ export function changeQuestionType(field, type, fields = []) {
   changed.label = field.label;
   changed.description = field.description || "";
   if (field.page && type !== "timedTask") changed.page = field.page;
+  if (field.variant) changed.variant = field.variant;
+  if (field.comparisonBlock) changed.comparisonBlock = field.comparisonBlock;
   if (type !== "section") changed.required = Boolean(field.required);
   if (field.image) changed.image = JSON.parse(JSON.stringify(field.image));
   return changed;

@@ -33,6 +33,57 @@ assert.equal(normalizeTemplateImport({ ...baseTemplate, schemaVersion: "1" }).sc
 assert.equal(normalizeTemplateImport({ questionnaire: baseTemplate }), baseTemplate, "导入未兼容questionnaire单层包装");
 assert.equal(normalizeTemplateImport({ template: baseTemplate }), baseTemplate, "导入未兼容template单层包装");
 
+const comparison = {
+  ...baseTemplate,
+  comparisonOrder: "alternate",
+  fields: [
+    ...baseTemplate.fields,
+    { id: "taskA", type: "timedTask", label: "使用 A 开机", variant: "A" },
+    { id: "taskB", type: "timedTask", label: "使用 B 开机", variant: "B" }
+  ]
+};
+assert.equal(validateTemplate(comparison).comparisonOrder, "alternate");
+assert.throws(() => validateTemplate({ ...comparison, comparisonOrder: "random" }), /仅支持 alternate/);
+assert.throws(() => validateTemplate({ ...comparison, fields: comparison.fields.slice(0, 2) }), /A 和 B/);
+assert.throws(() => validateTemplate({ ...comparison, fields: [comparison.fields[1], ...baseTemplate.fields, comparison.fields[2]] }), /每个测试阶段/);
+assert.doesNotThrow(() => validateTemplate({
+  ...comparison,
+  fields: [...comparison.fields.slice(1), ...baseTemplate.fields, ...comparison.fields.slice(1).map((field) =>
+    ({ ...field, id: field.id + "-learned", comparisonBlock: "learned" }))]
+}));
+assert.throws(() => validateTemplate({
+  ...comparison,
+  fields: comparison.fields.map((field) => ({ ...field, comparisonBlock: "first" }))
+}), /需要指定方案/);
+const pairedScores = comparison.fields.slice(1).map((field) => ({
+  ...field, id: field.id + "-score", type: "number", page: "paired-score"
+}));
+assert.doesNotThrow(() => validateTemplate({ ...comparison, fields: [...comparison.fields, ...pairedScores] }));
+assert.throws(() => validateTemplate({
+  ...comparison, fields: [...comparison.fields, ...pairedScores.map((field) => ({ ...field, comparisonBlock: "scores" }))]
+}), /同一页/);
+assert.throws(() => validateTemplate({
+  ...comparison, fields: [...comparison.fields, pairedScores[0], { ...pairedScores[1], variant: undefined }]
+}), /同一页/);
+assert.throws(() => validateTemplate({
+  ...comparison, fields: [...comparison.fields.slice(0, 2), ...pairedScores, comparison.fields[2]]
+}), /每个测试阶段/);
+
+const independent = JSON.parse(fs.readFileSync(new URL("../examples/fan-remote-independent-usability.json", import.meta.url), "utf8"));
+assert.equal(validateTemplate(independent).sampleGroupField, "sample");
+assert.equal(validateTemplate(independent).fields[0].options.length, 3);
+const misplacedGroup = structuredClone(independent);
+misplacedGroup.fields.unshift({ id: "profile", type: "section", label: "开始测试" });
+assert.throws(() => validateTemplate(misplacedGroup), /第一道必填单选题/);
+const optionalGroup = structuredClone(independent);
+optionalGroup.fields[0].required = false;
+assert.throws(() => validateTemplate(optionalGroup), /第一道必填单选题/);
+const sharedGroupPage = structuredClone(independent);
+const [sampleField, ...otherFields] = sharedGroupPage.fields;
+sampleField.page = "profile";
+sharedGroupPage.fields = [sampleField, { id: "profile", type: "shortText", label: "编号", page: "profile" }, ...otherFields];
+assert.throws(() => validateTemplate(sharedGroupPage), /独立的第一页/);
+
 const layoutTemplate = structuredClone(baseTemplate);
 layoutTemplate.recordLabelField = "name";
 layoutTemplate.fields.push({ id: "age", type: "number", label: "年龄", page: "profile" });

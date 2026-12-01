@@ -16,10 +16,11 @@ import {
   putRecord,
   putTemplate,
   saveEditedQuestionnaire,
+  startComparisonDraft,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.5";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5";
+} from "./db.js?v=1.5.1";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.1";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -29,14 +30,14 @@ import {
   newOptionId,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.5";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.5";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.5";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5";
-import { normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5";
-import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5";
+} from "./questionnaire-editor.js?v=1.5.1";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.5.1";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.1";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.1";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.5.1";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.1";
+import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.1";
+import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.1";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -50,9 +51,9 @@ import {
   ratingValue,
   scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.5";
+} from "./statistics.js?v=1.5.1";
 
-const APP_VERSION = "1.5";
+const APP_VERSION = "1.5.1";
 const UPDATE_CHECK_TIMEOUT_MS = 8000;
 const IMAGE_RANGE_BRUSH_SETTING = "imageRangeBrushSize";
 const BACKUP_FORMAT = "research-notebook-backup";
@@ -84,6 +85,7 @@ let confirmResolver = null;
 
 const state = {
   view: "home",
+  previewImages: null,
   templates: [],
   currentTemplate: null,
   records: [],
@@ -115,7 +117,8 @@ const state = {
   toastTimer: null,
   actionBusy: false,
   updateCheckInProgress: false,
-  analysisResizeObserver: null
+  analysisResizeObserver: null,
+  analysisSampleIndex: null
 };
 
 function escapeHtml(value) {
@@ -385,6 +388,12 @@ function restoreWindowScroll(top) {
   requestAnimationFrame(() => window.scrollTo({ top, left: 0, behavior: "auto" }));
 }
 
+function templateTitleHtml(template) {
+  if (template.comparisonOrder !== "alternate") return escapeHtml(template.title);
+  const name = template.title.replace(/\s*（(?:A\/B|AB 随机)）$/, "");
+  return `${escapeHtml(name)}<span class="template-comparison-label">（<strong class="question-variant" data-variant="A">A</strong><strong class="question-variant" data-variant="B">B</strong> 随机）</span>`;
+}
+
 function renderHome() {
   if (!state.currentTemplate) {
     app.innerHTML = `
@@ -421,8 +430,11 @@ function renderHome() {
   const heroDescription = description
     ? `<span class="hero-version hero-description">${escapeHtml(description)}</span>`
     : "";
+  const draftProgress = state.draft?.comparisonOrder
+    ? `${currentFormPage(undefined, savedDraftQuestionIndex()).pageIndex + 1} 页`
+    : `${Number(state.draft?.currentIndex || 0) + 1} 项`;
   const heroDraftDetail = state.draft
-    ? `<span class="hero-draft-detail">上次编辑：${escapeHtml(formatDateTime(state.draft.updatedAt))} · 已填写至第 ${Number(state.draft.currentIndex || 0) + 1} 项</span>`
+    ? `<span class="hero-draft-detail">上次编辑：${escapeHtml(formatDateTime(state.draft.updatedAt))} · 已填写至第 ${draftProgress}</span>`
     : "";
   const currentAnalysis = analysisConfigs(state.currentTemplate).length > 0;
 
@@ -437,7 +449,7 @@ function renderHome() {
           <h2 class="home-section-title">当前问卷</h2>
           <div class="home-summary ${state.draft ? "has-draft" : ""}">
             <button class="hero ${state.draft ? "has-draft" : ""}" type="button" data-action="templates">
-              <span class="hero-heading"><span class="hero-title">${escapeHtml(state.currentTemplate.title)}</span><img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></span>
+              <span class="hero-heading"><span class="hero-title">${templateTitleHtml(state.currentTemplate)}</span><img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></span>
               ${state.draft ? '<span class="draft-label"><span class="draft-dot"></span>未完成草稿</span>' : ""}
               ${heroDescription}
               ${heroDraftDetail}
@@ -514,7 +526,7 @@ function renderTemplates() {
         <div class="swipe-content template-card">
           <button class="template-row-choice" type="button" data-action="highlight-template" data-key="${escapeHtml(template.key)}" ${isCurrent ? 'aria-current="true"' : ""}>
             <span class="template-copy">
-              <span class="template-name">${escapeHtml(template.title)} <small>V${escapeHtml(template.version)}</small></span>
+              <span class="template-name">${templateTitleHtml(template)} <small>V${escapeHtml(template.version)}</small></span>
               <span class="template-meta">${count}份记录</span>
             </span>
             ${isCurrent ? '<span class="template-current-status">当前</span>' : ""}
@@ -551,6 +563,13 @@ function questionTypePickerHtml(mode) {
   return EDITABLE_FIELD_TYPES.map((item) => `<button type="button" data-action="${action}" data-type="${item.value}"><strong>${escapeHtml(item.label)}</strong><span>${item.value === "section" ? "只显示标题或说明，不采集答案" : "按这种格式填写和保存答案"}</span></button>`).join("");
 }
 
+function questionLabelHtml(field) {
+  if (!["A", "B"].includes(field.variant)) return escapeHtml(field.label);
+  return field.label.split(/(\b[AB]\b)/g).map((part) => part === field.variant
+    ? `<strong class="question-variant" data-variant="${field.variant}">${part}</strong>`
+    : escapeHtml(part)).join("");
+}
+
 function renderTemplateOverview() {
   const sourceTemplate = state.selectedTemplate;
   if (!sourceTemplate) {
@@ -571,7 +590,7 @@ function renderTemplateOverview() {
     const rowStart = `<div class="swipe-row overview-question-row" data-swipe-row data-swipe-offset="64" data-action="${action}" data-key="${escapeHtml(sourceTemplate.key)}" data-index="${fieldIndex}" data-editor-field-id="${escapeHtml(field.id)}">
       <div class="swipe-actions" aria-label="问题操作"><button class="swipe-action swipe-delete" type="button" data-action="delete-overview-question" data-key="${escapeHtml(sourceTemplate.key)}" data-index="${fieldIndex}" aria-label="删除${escapeHtml(field.label)}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button></div>`;
     if (field.type === "section") {
-      return `${rowStart}<button class="swipe-content overview-section overview-edit-target" type="button" aria-label="打开${escapeHtml(field.label)}进行编辑，长按可以调整顺序"><h3 class="overview-question-heading"><span>${escapeHtml(field.label)}</span>${chevron}</h3>${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}</button></div>`;
+      return `${rowStart}<button class="swipe-content overview-section overview-edit-target" type="button" aria-label="打开${escapeHtml(field.label)}进行编辑，长按可以调整顺序"><h3 class="overview-question-heading"><span>${questionLabelHtml(field)}</span>${chevron}</h3>${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}</button></div>`;
     }
     questionNumber += 1;
     const options = ["singleChoice", "multiChoice"].includes(field.type)
@@ -580,7 +599,7 @@ function renderTemplateOverview() {
     const repeat = field.type === "repeatedNumber" ? ` · 可填写${field.minEntries || 1}至${field.repeatCount}次` : "";
     return `${rowStart}
       <button class="swipe-content overview-question overview-edit-target" type="button" aria-label="${editable ? "编辑" : "查看"}${escapeHtml(field.label)}${field.required ? "，必填" : ""}${editing ? "，长按可以调整顺序" : ""}">
-        <div class="overview-question-heading"><span>Q${field.questionNumber || questionNumber}. ${escapeHtml(field.label)}${field.required ? ' <span class="overview-required" aria-hidden="true">*</span>' : ""}</span>${chevron}</div>
+        <div class="overview-question-heading"><span>Q${field.questionNumber || questionNumber}. ${questionLabelHtml(field)}${field.required ? ' <span class="overview-required" aria-hidden="true">*</span>' : ""}</span>${chevron}</div>
         <p class="overview-question-type">${escapeHtml(fieldTypeName(field.type))}${escapeHtml(repeat)}${field.unit ? ` · ${escapeHtml(field.unit)}` : ""}</p>
         ${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}
         ${options}
@@ -604,7 +623,7 @@ function renderTemplateOverview() {
       <div class="page-content template-overview-content">
         <div class="overview-summary">
           <button class="overview-summary-edit overview-edit-target" type="button" data-action="${editing ? "open-editor-meta" : "edit-template-meta"}" data-key="${escapeHtml(sourceTemplate.key)}" aria-label="打开问卷标题和背景信息进行编辑">
-            <div class="overview-title-row"><h2>${escapeHtml(template.title)}</h2><span>V${escapeHtml(template.version)}</span></div>
+            <div class="overview-title-row"><h2>${templateTitleHtml(template)}</h2><span>V${escapeHtml(template.version)}</span></div>
             <p>${escapeHtml(template.description || "暂无背景信息")}</p>
           </button>
           <div class="overview-meta"><span>${count}份记录</span>${isCurrent ? '<span class="current-chip">当前问卷</span>' : ""}${config ? '<span class="analysis-chip">支持简易分析</span>' : ""}</div>
@@ -1249,7 +1268,7 @@ function renderRecordDetail() {
     return `
       <button class="detail-row" type="button" data-action="edit-record-at" data-field-index="${fieldIndex}" aria-label="编辑${escapeHtml(field.label)}">
         <span class="detail-row-copy">
-          <span class="detail-label">${field.questionNumber || displayIndex}. ${escapeHtml(field.label)}</span>
+          <span class="detail-label">${field.questionNumber || displayIndex}. ${questionLabelHtml(field)}</span>
           <span class="detail-value">${escapeHtml(formatAnswer(field, record.answers[field.id]) || "未填写")}</span>
         </span>
         <img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />
@@ -1262,6 +1281,7 @@ function renderRecordDetail() {
       <div class="page-content detail-content">
         <div class="record-meta">
           <span>记录 ${escapeHtml(record.recordNumber)}</span>
+          ${record.comparisonOrder ? `<span>测试顺序 ${comparisonOrderLabel(record.comparisonOrder)}</span>` : ""}
           <span>首次保存 ${escapeHtml(formatDateTime(record.createdAt))}</span>
           <span>最后修改 ${escapeHtml(formatDateTime(record.updatedAt))}</span>
         </div>
@@ -1536,14 +1556,14 @@ function bindChartCursor(chart) {
   });
 }
 
-function initializeAnalysisCharts(configs) {
+function initializeAnalysisCharts(configs, records = state.records) {
   const configurations = Array.isArray(configs) ? configs : [configs];
   const redrawers = [];
   app.querySelectorAll("[data-analysis-chart]").forEach((chart) => {
     const config = configurations[Number(chart.dataset.analysisModule || 0)];
     const item = config.fields[Number(chart.dataset.analysisChart)];
     const field = state.currentTemplate.fields.find((candidate) => candidate.id === item.id);
-    const values = fieldDistribution(state.currentTemplate, state.records, item.id, config.aggregation);
+    const values = fieldDistribution(state.currentTemplate, records, item.id, config.aggregation);
     const theme = ANALYSIS_THEMES[item.theme] || ANALYSIS_THEMES.blue;
     const redraw = () => {
       if (!chart.isConnected || !values.length) return;
@@ -1600,12 +1620,12 @@ function analysisStatisticsHtml(config, values, field) {
     ${detailKeys.length ? `<details class="analysis-more"><summary>更多统计</summary>${statisticGridHtml(detailKeys, stats, values, field, "analysis-detail-stats")}</details>` : ""}`;
 }
 
-function imageRangeAnalysisCard(config) {
+function imageRangeAnalysisCard(config, records = state.records) {
   const fields = config.fields.map((item) => ({
     item,
     field: state.currentTemplate.fields.find((candidate) => candidate.id === item.id)
   }));
-  const scaleMaximum = Math.max(0, ...fields.map(({ field }) => state.records.filter((record) => imageRangeStrokes(record.answers?.[field.id]).length).length));
+  const scaleMaximum = Math.max(0, ...fields.map(({ field }) => records.filter((record) => imageRangeStrokes(record.answers?.[field.id]).length).length));
   const scaleTicks = scaleMaximum === 0 ? [0] : Array.from(new Set(Array.from({ length: Math.min(6, scaleMaximum + 1) }, (_, index) => Math.round(index * scaleMaximum / Math.min(5, scaleMaximum)))));
   return `
         <section class="analysis-chart-card heatmap-card">
@@ -1621,12 +1641,12 @@ function imageRangeAnalysisCard(config) {
       `;
 }
 
-function initializeImageRangeAnalysis(config, mount) {
+function initializeImageRangeAnalysis(config, mount, records = state.records) {
   const fields = config.fields.map((item) => ({
     item,
     field: state.currentTemplate.fields.find((candidate) => candidate.id === item.id)
   }));
-  const scaleMaximum = Math.max(0, ...fields.map(({ field }) => state.records.filter((record) => imageRangeStrokes(record.answers?.[field.id]).length).length));
+  const scaleMaximum = Math.max(0, ...fields.map(({ field }) => records.filter((record) => imageRangeStrokes(record.answers?.[field.id]).length).length));
   const picker = mount.querySelector("[data-heatmap-field]");
   const levels = mount.querySelector("[data-heatmap-levels]");
   const count = mount.querySelector("[data-heatmap-count]");
@@ -1639,7 +1659,7 @@ function initializeImageRangeAnalysis(config, mount) {
     image.src = field.image.src;
     image.alt = field.image.alt || field.label;
     levels.innerHTML = field.levels.length > 1 ? field.levels.map((level) => `<button type="button" data-heatmap-level="${level.id}" aria-pressed="${level.id === activeLevel}">${escapeHtml(level.label)}</button>`).join("") : "";
-    const result = countImageRangeParticipants(field, state.records, activeLevel);
+    const result = countImageRangeParticipants(field, records, activeLevel);
     count.textContent = `这张图有 ${result.participantCount} 份已标注样本；其中 ${result.levelCount} 份标注了${field.levels[activeLevel - 1].label}。最高重合 ${result.maxCount} 人。`;
     paintHeatmap(overlay, result, scaleMaximum);
   };
@@ -1665,10 +1685,10 @@ function renderImageRangeAnalysis(config) {
   initializeImageRangeAnalysis(config, app);
 }
 
-function distributionAnalysisCards(config, moduleIndex = 0) {
+function distributionAnalysisCards(config, moduleIndex = 0, records = state.records) {
   const charts = config.fields.map((item, index) => {
     const field = state.currentTemplate.fields.find((candidate) => candidate.id === item.id);
-    const values = fieldDistribution(state.currentTemplate, state.records, item.id, config.aggregation);
+    const values = fieldDistribution(state.currentTemplate, records, item.id, config.aggregation);
     const themeName = ANALYSIS_THEMES[item.theme] ? item.theme : "blue";
     const theme = ANALYSIS_THEMES[themeName];
     if (!field || !values.length) {
@@ -1693,10 +1713,10 @@ function distributionAnalysisCards(config, moduleIndex = 0) {
   return charts;
 }
 
-function categoricalAnalysisCards(config) {
+function categoricalAnalysisCards(config, records = state.records) {
   return config.fields.map((item) => {
     const field = state.currentTemplate.fields.find((candidate) => candidate.id === item.id);
-    const result = categoricalFrequencies(field, state.records);
+    const result = categoricalFrequencies(field, records);
     const rows = result.options.map((option) => {
       const ratio = Number(option.percentage.toFixed(1));
       return `
@@ -1719,20 +1739,20 @@ function categoricalAnalysisCards(config) {
   }).join("");
 }
 
-function imageAngleAnalysisCards(config) {
+function imageAngleAnalysisCards(config, records = state.records) {
   const items = config.fields.map((item) => {
     const field = state.currentTemplate.fields.find((candidate) => candidate.id === item.id);
-    return { item, field, result: angleDistribution(field, state.records, config.binWidth) };
+    return { item, field, result: angleDistribution(field, records, config.binWidth) };
   });
   const maximum = Math.max(0, ...items.map(({ result }) => result.maximum));
   return items.map(({ item, field, result }) => imageAngleAnalysisHtml(field, result, maximum, item.label || field.label)).join("");
 }
 
-function pairedTTestCard(config) {
+function pairedTTestCard(config, records = state.records) {
   const fields = config.fields.map(({ id }) => state.currentTemplate.fields.find((field) => field.id === id));
   const [a, b] = fields;
   const [labelA, labelB] = config.fields.map((item, index) => escapeHtml(item.label || fields[index].label));
-  const result = pairedTTest(a, b, state.records);
+  const result = pairedTTest(a, b, records);
   const unit = a.type === "rating" ? " 分" : a.unit ? ` ${escapeHtml(a.unit)}` : "";
   const format = (value) => {
     if (!Number.isFinite(value)) return "—";
@@ -1764,17 +1784,17 @@ function pairedTTestCard(config) {
   </section>`;
 }
 
-function timedTaskSummaryCards(config) {
+function timedTaskSummaryCards(config, records = state.records) {
   return config.fields.map((item) => {
     const field = state.currentTemplate.fields.find((candidate) => candidate.id === item.id);
-    const answers = state.records.map((record) => record.answers?.[field.id]);
+    const answers = records.map((record) => record.answers?.[field.id]);
     const valid = answers.filter((answer) => !answer?.interrupted && timedTaskDuration(answer) !== null && timedTaskResultLabel(answer));
     const times = valid.filter((answer) => answer.result === "success").map((answer) => answer.durationMs).sort((a, b) => a - b);
     const rate = valid.length ? `${Number((times.length / valid.length * 100).toFixed(1))}%` : "—";
     const median = times.length ? `${Number((quantile(times, 50) / 1000).toFixed(2))} 秒` : "—";
     const title = item.label || [field.stage, field.label].filter(Boolean).join(" · ");
     return `<section class="analysis-chart-card" data-task-summary>
-      <h3>${escapeHtml(title)}</h3>
+      <h3>${questionLabelHtml({ label: title, variant: field.variant })}</h3>
       <div class="analysis-primary-stats">
         <div class="analysis-stat"><span>成功率</span><strong>${rate}</strong></div>
         <div class="analysis-stat"><span>成功用时中位数</span><strong>${median}</strong></div>
@@ -1784,13 +1804,13 @@ function timedTaskSummaryCards(config) {
   }).join("");
 }
 
-function scoreSummaryCard(config) {
+function scoreSummaryCard(config, records = state.records) {
   const format = (value) => Number.isFinite(value) ? String(Number(value.toFixed(2))) : "—";
   const rows = config.fields.map((item) => {
     const field = state.currentTemplate.fields.find(({ id }) => id === item.id);
-    const { count, mean, median } = scoreSummary(field, state.records);
+    const { count, mean, median } = scoreSummary(field, records);
     return `<tr>
-      <th scope="row">${escapeHtml(item.label || field.label)}</th>
+      <th scope="row">${questionLabelHtml({ label: item.label || field.label, variant: field.variant })}</th>
       <td>${format(mean)}</td><td>${format(median)}</td><td>${count}</td>
     </tr>`;
   }).join("");
@@ -1803,7 +1823,7 @@ function scoreSummaryCard(config) {
   </section>`;
 }
 
-function renderCombinedAnalysis(configs) {
+function renderCombinedAnalysis(configs, records = state.records, sampleControls = "") {
   const help = configs.some((config) => config.type === "pairedTTest")
     ? "结果基于当前有效样本。配对检验使用同一份记录内的两次作答。"
     : "以下展示当前已采集样本的描述性结果，不代表研究结论。不同题目按照各自的有效样本数统计。";
@@ -1815,13 +1835,13 @@ function renderCombinedAnalysis(configs) {
       : config.type === "timedTaskSummary" ? "计时任务汇总"
       : config.type === "scoreSummary" ? "评分汇总"
       : "数值统计与分布";
-    const cards = config.type === "imageRangeHeatmap" ? imageRangeAnalysisCard(config)
-      : config.type === "categoricalFrequency" ? categoricalAnalysisCards(config)
-      : config.type === "angleDistribution" ? imageAngleAnalysisCards(config)
-      : config.type === "pairedTTest" ? pairedTTestCard(config)
-      : config.type === "timedTaskSummary" ? timedTaskSummaryCards(config)
-      : config.type === "scoreSummary" ? scoreSummaryCard(config)
-      : distributionAnalysisCards(config, index);
+    const cards = config.type === "imageRangeHeatmap" ? imageRangeAnalysisCard(config, records)
+      : config.type === "categoricalFrequency" ? categoricalAnalysisCards(config, records)
+      : config.type === "angleDistribution" ? imageAngleAnalysisCards(config, records)
+      : config.type === "pairedTTest" ? pairedTTestCard(config, records)
+      : config.type === "timedTaskSummary" ? timedTaskSummaryCards(config, records)
+      : config.type === "scoreSummary" ? scoreSummaryCard(config, records)
+      : distributionAnalysisCards(config, index, records);
     return `
       <section class="analysis-module" data-analysis-module-section="${index}">
         <h2 class="analysis-module-title">${title}</h2>
@@ -1832,19 +1852,45 @@ function renderCombinedAnalysis(configs) {
     <section class="screen analysis-screen">
       ${pageHeader("简易分析")}
       <div class="page-content analysis-content">
+        ${sampleControls}
         <p class="analysis-help">${help}</p>
         ${contents}
       </div>
     </section>`;
   configs.forEach((config, index) => {
     if (config.type === "imageRangeHeatmap") {
-      initializeImageRangeAnalysis(config, app.querySelector(`[data-analysis-module-section="${index}"]`));
+      initializeImageRangeAnalysis(config, app.querySelector(`[data-analysis-module-section="${index}"]`), records);
     }
   });
   bindAngleAnalysis(app);
   if (configs.some((config) => ["distribution", "descriptiveDistribution"].includes(config.type))) {
-    requestAnimationFrame(() => initializeAnalysisCharts(configs));
+    const content = app.querySelector(".analysis-content");
+    requestAnimationFrame(() => {
+      if (content.isConnected) initializeAnalysisCharts(configs, records);
+    });
   }
+}
+
+function renderSampleGroupAnalysis(configs, field) {
+  const groups = field.options.map(({ id, label }) => ({ id, label, records: [] }));
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  const unassigned = { label: "未分组", records: [] };
+  for (const record of state.records) {
+    const group = byId.get(record.answers?.[field.id]?.value) || unassigned;
+    group.records.push(record);
+  }
+  if (unassigned.records.length) groups.push(unassigned);
+  const firstAvailable = Math.max(0, groups.findIndex(({ records }) => records.length));
+  const index = groups[state.analysisSampleIndex] && state.analysisSampleIndex !== null
+    ? state.analysisSampleIndex
+    : firstAvailable;
+  const group = groups[index];
+  const controls = `
+    <label class="analysis-sample-picker">查看样品
+      <select data-analysis-sample>${groups.map(({ label, records }, groupIndex) =>
+        `<option value="${groupIndex}" ${groupIndex === index ? "selected" : ""}>${escapeHtml(label)}（${records.length} 份）</option>`).join("")}</select>
+    </label>`;
+  renderCombinedAnalysis(configs, group.records, controls);
 }
 
 function renderAnalysis() {
@@ -1853,6 +1899,11 @@ function renderAnalysis() {
     state.view = "home";
     renderHome();
     showToast("当前问卷没有配置简易分析");
+    return;
+  }
+  const groupField = state.currentTemplate.fields.find(({ id }) => id === state.currentTemplate.sampleGroupField);
+  if (groupField) {
+    renderSampleGroupAnalysis(configs, groupField);
     return;
   }
   if (configs.length > 1 || ["categoricalFrequency", "angleDistribution", "pairedTTest", "timedTaskSummary", "scoreSummary"].includes(configs[0].type)) {
@@ -1925,6 +1976,11 @@ function renderRating(field, answer, fieldIndex = state.formIndex) {
     ${field.unknownOption ? `<button class="choice-button unknown-button ${answer === field.unknownOption.id ? "selected" : ""}" type="button" data-action="select-rating" data-field-index="${fieldIndex}" data-value="${escapeHtml(field.unknownOption.id)}">${escapeHtml(field.unknownOption.label)}</button>` : ""}`;
 }
 
+function formImageSource(field) {
+  const src = field.image?.src;
+  return state.previewImages?.[src] ?? src;
+}
+
 function renderFieldControl(field, answer, fieldIndex = state.formIndex) {
   switch (field.type) {
     case "shortText": return renderTextField(field, answer, false, fieldIndex);
@@ -1935,26 +1991,53 @@ function renderFieldControl(field, answer, fieldIndex = state.formIndex) {
     case "multiChoice": return renderMultiChoice(field, answer, fieldIndex);
     case "rating": return renderRating(field, answer, fieldIndex);
     case "imageRange": return renderImageRange(field, answer, fieldIndex);
-    case "imageAngle": return imageAngleControlHtml(field, answer);
+    case "imageAngle": return imageAngleControlHtml(field, answer, formImageSource(field));
     case "section": return `<div class="card">${escapeHtml(field.description || "")}</div>`;
     default: return "";
   }
 }
 
-function formPages(fields) {
-  const pages = [];
-  fields.forEach((field, fieldIndex) => {
-    const pageId = field.page?.trim() || null;
-    const previous = pages.at(-1);
-    if (pageId && previous?.pageId === pageId) previous.items.push({ field, fieldIndex });
-    else pages.push({ pageId, items: [{ field, fieldIndex }] });
-  });
-  return pages;
+function comparisonOrderLabel(order) {
+  return order === "AB" ? "A→B" : order === "BA" ? "B→A" : "";
 }
 
-function currentFormPage(fields = state.currentTemplate?.fields || []) {
-  const pages = formPages(fields);
-  const pageIndex = Math.max(0, pages.findIndex((page) => page.items.some((item) => item.fieldIndex === state.formIndex)));
+function formPages(fields, order = null) {
+  const pages = groupQuestionnairePages(fields);
+  if (!order) return pages;
+  const orderedPages = [];
+  for (let start = 0; start < pages.length;) {
+    const first = pages[start].items[0].field;
+    if (!comparisonPageVariant(pages[start])) {
+      orderedPages.push(pages[start++]);
+      continue;
+    }
+    let end = start + 1;
+    while (end < pages.length) {
+      const next = pages[end].items[0].field;
+      if (!comparisonPageVariant(pages[end]) || next.comparisonBlock !== first.comparisonBlock) break;
+      end += 1;
+    }
+    const block = pages.slice(start, end);
+    for (const variant of order) {
+      orderedPages.push(...block.filter((page) => comparisonPageVariant(page) === variant));
+    }
+    start = end;
+  }
+  let questionNumber = 0;
+  for (const page of orderedPages) {
+    for (const item of page.items) {
+      if (item.field.type !== "section") item.questionNumber = ++questionNumber;
+    }
+  }
+  return orderedPages;
+}
+
+function currentFormPage(fields = state.currentTemplate?.fields || [], fieldIndex = state.formIndex) {
+  const order = state.currentTemplate?.comparisonOrder === "alternate"
+    ? (state.draft?.comparisonOrder === "BA" ? "BA" : "AB")
+    : null;
+  const pages = formPages(fields, order);
+  const pageIndex = Math.max(0, pages.findIndex((page) => page.items.some((item) => item.fieldIndex === fieldIndex)));
   return { pages, pageIndex, page: pages[pageIndex] };
 }
 
@@ -1984,7 +2067,7 @@ function renderImageRange(field, answer, fieldIndex) {
   const overlays = field.levels.map((level, index) => `<rect width="${width}" height="${height}" fill="${index ? "#d34b50" : "#188d9d"}" opacity="0.48" mask="url(#annotation-mask-${fieldIndex}-${level.id})" pointer-events="none" />`).join("");
   return `<div class="annotation-workspace" data-annotation-index="${fieldIndex}">
     <svg class="annotation-canvas" viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeHtml(field.image.alt || field.label)}；在图上滑动可涂画范围">
-      <image href="${escapeHtml(field.image.src)}" width="${width}" height="${height}" />
+      <image href="${escapeHtml(formImageSource(field))}" width="${width}" height="${height}" />
       <defs>${masks}</defs>${overlays}
       <rect class="annotation-hit-area" width="${width}" height="${height}" fill="transparent" />
     </svg>
@@ -2019,7 +2102,7 @@ function bindImageRange(field, fieldIndex) {
     updateBrushLabel();
   });
   brushInput.addEventListener("change", () => {
-    setSetting(IMAGE_RANGE_BRUSH_SETTING, state.imageRangeBrushSize).catch(console.error);
+    if (state.draft.mode !== "preview") setSetting(IMAGE_RANGE_BRUSH_SETTING, state.imageRangeBrushSize).catch(console.error);
   });
   updateBrushLabel();
   const updateMasks = () => field.levels.forEach((item) => {
@@ -2099,11 +2182,11 @@ function requirementChipHtml(required) {
   return `<span class="requirement-chip${required ? " is-required" : ""}">${required ? "必填" : "选填"}</span>`;
 }
 
-function renderTimedTask(field, fieldIndex) {
+function renderTimedTask(field, fieldIndex, questionNumber) {
   return `<section class="form-page-question timed-task" data-question-index="${fieldIndex}" aria-labelledby="task-prompt-${fieldIndex}">
     <header class="timed-task-intro">
       <div class="question-meta">
-        <span class="question-number">Q${escapeHtml(field.questionNumber || fieldIndex + 1)}.</span>
+        <span class="question-number">Q${escapeHtml(questionNumber)}.</span>
         ${requirementChipHtml(field.required)}
       </div>
       <h2 class="timed-task-prompt" id="task-prompt-${fieldIndex}">请让用户执行任务，计时，并判断结果</h2>
@@ -2112,11 +2195,11 @@ function renderTimedTask(field, fieldIndex) {
       <div class="timed-task-label">任务</div>
       <div class="timed-task-card">
         <div class="timed-task-heading">
-          <h3 class="question-title">${escapeHtml(field.label)}</h3>
+          <h3 class="question-title">${questionLabelHtml(field)}</h3>
           ${field.stage ? `<span class="timed-task-stage" data-task-stage="${escapeHtml(field.stage.trim())}">${escapeHtml(field.stage)}</span>` : ""}
         </div>
         ${field.description ? `<p class="timed-task-description">${escapeHtml(field.description)}</p>` : ""}
-        ${field.image?.src ? `<img class="question-image" src="${escapeHtml(field.image.src)}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
+        ${field.image?.src ? `<img class="question-image" src="${escapeHtml(formImageSource(field))}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
       </div>
     </section>
     <section aria-label="计时器">
@@ -2148,17 +2231,17 @@ function renderTimedTask(field, fieldIndex) {
   </section>`;
 }
 
-function renderFormQuestion({ field, fieldIndex }) {
-  if (field.type === "timedTask") return renderTimedTask(field, fieldIndex);
+function renderFormQuestion({ field, fieldIndex, questionNumber = field.questionNumber || fieldIndex + 1 }) {
+  if (field.type === "timedTask") return renderTimedTask(field, fieldIndex, questionNumber);
   if (field.type === "section") {
-    return `<section class="form-page-section" data-question-index="${fieldIndex}"><h2 class="question-title">${escapeHtml(field.label)}</h2>${field.description ? `<p class="question-description">${escapeHtml(field.description)}</p>` : ""}</section>`;
+    return `<section class="form-page-section" data-question-index="${fieldIndex}"><h2 class="question-title">${questionLabelHtml(field)}</h2>${field.description ? `<p class="question-description">${escapeHtml(field.description)}</p>` : ""}</section>`;
   }
   const answer = getFieldAnswer(field);
   return `<section class="form-page-question" data-question-index="${fieldIndex}">
-    <div class="question-meta"><span class="question-number">Q${field.questionNumber || fieldIndex + 1}.</span>${requirementChipHtml(field.required)}</div>
-    <h2 class="question-title">${escapeHtml(field.label)}</h2>
+    <div class="question-meta"><span class="question-number">Q${questionNumber}.</span>${requirementChipHtml(field.required)}</div>
+    <h2 class="question-title">${questionLabelHtml(field)}</h2>
     ${field.description ? `<p class="question-description">${escapeHtml(field.description)}</p>` : ""}
-    ${field.image?.src && !["imageRange", "imageAngle"].includes(field.type) ? `<img class="question-image" src="${escapeHtml(field.image.src)}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
+    ${field.image?.src && !["imageRange", "imageAngle"].includes(field.type) ? `<img class="question-image" src="${escapeHtml(formImageSource(field))}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
     ${renderFieldControl(field, answer, fieldIndex)}
     <div class="validation-message" data-validation-for="${fieldIndex}"></div>
   </section>`;
@@ -2178,6 +2261,9 @@ function renderForm() {
   const progress = ((pageIndex + 1) / pages.length) * 100;
   const isLast = pageIndex === pages.length - 1;
   const usesGroupedPages = pages.some((item) => item.items.length > 1);
+  const isPreview = state.draft.mode === "preview";
+  const isEdit = state.draft.mode === "edit";
+  const nextLabel = isLast ? (isPreview ? "预览结束" : isEdit ? "保存修改" : "保存记录") : usesGroupedPages ? "下一页" : "下一题";
   const annotationItem = page.items.length === 1 && ["imageRange", "imageAngle"].includes(page.items[0].field.type) ? page.items[0] : null;
   const taskItem = page.items.find(({ field }) => field.type === "timedTask");
   document.documentElement.classList.toggle("annotation-page", Boolean(annotationItem));
@@ -2185,8 +2271,8 @@ function renderForm() {
   app.innerHTML = `
     <section class="screen form-screen ${annotationItem ? "annotation-screen" : ""}">
       <header class="nav-top-bar form-top-bar">
-        <button class="back-button" type="button" data-action="leave-form" aria-label="${state.draft.mode === "edit" ? "返回记录详情" : "返回首页"}">${backArrowHtml()}</button>
-        <h1>${state.draft.mode === "edit" ? "修改记录" : "填写问卷"}</h1>
+        <button class="back-button" type="button" data-action="leave-form" aria-label="${isPreview ? "返回第一页" : isEdit ? "返回记录详情" : "返回首页"}">${backArrowHtml()}</button>
+        <h1>${isPreview ? "问卷预览模式" : isEdit ? "修改记录" : "填写问卷"}</h1>
         <span class="form-counter">${pageIndex + 1}/${pages.length}</span>
       </header>
       <div class="progress-block">
@@ -2197,7 +2283,7 @@ function renderForm() {
       </article>
       <div class="form-navigation">
         <button class="secondary-button" type="button" data-action="previous-question" ${pageIndex === 0 ? "disabled" : ""}>${usesGroupedPages ? "上一页" : "上一题"}</button>
-        <button class="primary-button" type="button" data-action="next-question">${isLast ? (state.draft.mode === "edit" ? "保存修改" : "保存记录") : (usesGroupedPages ? "下一页" : "下一题")}</button>
+        <button class="primary-button" type="button" data-action="next-question" ${isPreview && isLast ? "disabled" : ""}>${nextLabel}</button>
       </div>
     </section>`;
   if (annotationItem?.field.type === "imageRange") bindImageRange(annotationItem.field, annotationItem.fieldIndex);
@@ -2256,23 +2342,30 @@ function createAnswers(template) {
 
 async function startNewForm() {
   const timestamp = nowIso();
-  state.draft = {
-    templateKey: state.currentTemplate.key,
+  const template = state.currentTemplate;
+  const draft = {
+    templateKey: template.key,
     mode: "new",
     recordId: null,
     currentIndex: 0,
-    answers: createAnswers(state.currentTemplate),
+    answers: createAnswers(template),
     createdAt: timestamp,
     updatedAt: timestamp
   };
-  await putDraft(state.draft);
-  state.formIndex = 0;
+  if (template.comparisonOrder === "alternate") {
+    const firstFieldIndexes = Object.fromEntries(["AB", "BA"].map((order) =>
+      [order, formPages(template.fields, order)[0].items[0].fieldIndex]));
+    state.draft = await startComparisonDraft(template.id, draft, firstFieldIndexes);
+  } else {
+    state.draft = await putDraft(draft);
+  }
+  state.formIndex = state.draft.currentIndex;
   state.view = "form";
   render();
 }
 
 async function persistDraft() {
-  if (!state.draft) return;
+  if (!state.draft || state.draft.mode === "preview") return;
   state.draft.currentIndex = state.formIndex;
   state.draft.currentFieldId = state.currentTemplate.fields[state.formIndex]?.id || null;
   state.draft.updatedAt = nowIso();
@@ -2401,6 +2494,7 @@ function fieldValidation(field, answer) {
     if (field.required && !answer?.value) return `请选择“${field.label}”`;
     if (answer?.value) {
       const option = field.options.find((item) => item.id === answer.value);
+      if (!option && field.id === state.currentTemplate.sampleGroupField) return `请重新选择“${field.label}”`;
       if (option?.textInput?.required && !String(answer.otherText || "").trim()) return option.textInput.label || "请填写其他说明";
     }
   }
@@ -2431,7 +2525,8 @@ async function moveQuestion(direction) {
   const fields = state.currentTemplate.fields;
   const { pages, pageIndex, page } = currentFormPage(fields);
 
-  if (direction > 0) {
+  const isPreview = state.draft.mode === "preview";
+  if (direction > 0 && !isPreview) {
     for (const { field, fieldIndex } of page.items) {
       const message = fieldValidation(field, state.draft.answers[field.id]);
       if (message) {
@@ -2456,7 +2551,7 @@ async function moveQuestion(direction) {
     return;
   }
 
-  await completeRecord();
+  if (!isPreview) await completeRecord();
 }
 
 async function completeRecord() {
@@ -2485,6 +2580,7 @@ async function completeRecord() {
     recordNumber: makeRecordNumber(id),
     templateKey: state.currentTemplate.key,
     answers: deepClone(state.draft.answers),
+    ...(state.draft.comparisonOrder ? { comparisonOrder: state.draft.comparisonOrder } : {}),
     createdAt: timestamp,
     updatedAt: timestamp
   }, state.draft.templateKey);
@@ -2613,6 +2709,10 @@ async function exportXlsx() {
     formatDateTime(record.updatedAt),
     ...fields.flatMap((field) => exportColumns(field).map((column) => column.value(record.answers[field.id])))
   ]);
+  if (state.currentTemplate.comparisonOrder === "alternate" || state.records.some((record) => record.comparisonOrder)) {
+    headers.push("测试顺序");
+    rows.forEach((row, index) => row.push(comparisonOrderLabel(state.records[index].comparisonOrder)));
+  }
   const annotationRows = [["sampleId", "recordNumber", "questionId", "view", "annotationType", "level", "strokeId", "pointOrder", "normalizedX", "normalizedY", "brushSize", "imageSrc", "imageWidth", "imageHeight"]];
   for (const record of state.records) {
     for (const field of fields.filter((item) => item.type === "imageRange")) {
@@ -2803,7 +2903,7 @@ async function removeTemplate(key) {
   if (!confirmed) return;
 
   const keys = questionnaireKeys(template);
-  await deleteTemplateCascade(keys);
+  await deleteTemplateCascade(keys, template.id);
   const remaining = await getTemplates();
   if (keys.includes(state.currentTemplate?.key)) await setSetting("currentTemplateKey", remaining[0]?.key || null);
   await refreshContext();
@@ -2833,6 +2933,7 @@ async function editSelectedRecord(startIndex = 0) {
     templateKey: state.currentTemplate.key,
     mode: "edit",
     recordId: state.selectedRecord.id,
+    comparisonOrder: state.selectedRecord.comparisonOrder,
     currentIndex: startIndex,
     answers: deepClone(state.selectedRecord.answers),
     createdAt: timestamp,
@@ -2947,7 +3048,7 @@ function bindSwipeRows() {
 }
 
 async function handleAction(action, element) {
-  if (state.timedTask?.isRunning() && ["previous-question", "next-question", "leave-form"].includes(action)) {
+  if (state.draft?.mode !== "preview" && state.timedTask?.isRunning() && ["previous-question", "next-question", "leave-form"].includes(action)) {
     showValidation("请先结束计时，再离开本题。");
     return;
   }
@@ -2987,7 +3088,12 @@ async function handleAction(action, element) {
     case "leave-template-editor": await leaveTemplateEditor(); break;
     case "records":
       await refreshContext(); state.view = "records"; render(); break;
-    case "analysis": await refreshContext(); state.view = "analysis"; render(); break;
+    case "analysis":
+      await refreshContext();
+      state.analysisSampleIndex = null;
+      state.view = "analysis";
+      render();
+      break;
     case "backup": state.view = "backup"; render(); break;
     case "import-template": templateFileInput.click(); break;
     case "select-template": await selectTemplate(element.dataset.key); break;
@@ -3003,7 +3109,11 @@ async function handleAction(action, element) {
       }
       break;
     case "leave-form":
-      if (state.draft?.mode === "edit") await saveEditedRecord();
+      if (state.draft?.mode === "preview") {
+        captureCurrentPage();
+        state.formIndex = currentFormPage().pages[0].items[0].fieldIndex;
+        render();
+      } else if (state.draft?.mode === "edit") await saveEditedRecord();
       else { captureCurrentPage(); await persistDraft(); await refreshContext(); state.view = "home"; render(); showToast("草稿已保存"); }
       break;
     case "previous-question": await moveQuestion(-1); break;
@@ -3142,6 +3252,13 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("change", async (event) => {
+  if (state.view === "analysis" && event.target.matches("[data-analysis-sample]")) {
+    const refocus = document.activeElement === event.target;
+    state.analysisSampleIndex = Number(event.target.value);
+    render();
+    if (refocus) app.querySelector("[data-analysis-sample]")?.focus({ preventScroll: true });
+    return;
+  }
   if (state.view === "questionEditor" && event.target.matches("[data-option-text-input], [data-field-rating-min], [data-field-rating-max]")) {
     captureQuestionEditor();
     renderQuestionEditor();
@@ -3313,4 +3430,13 @@ async function initialize() {
   navigator.storage?.persist?.().catch(() => false);
 }
 
-initialize().catch(fatalError);
+export function openQuestionnairePreview(template, { images = {} } = {}) {
+  state.currentTemplate = template;
+  state.previewImages = images;
+  state.draft = { mode: "preview", answers: createAnswers(template) };
+  state.formIndex = currentFormPage().pages[0].items[0].fieldIndex;
+  state.view = "form";
+  render();
+}
+
+if (!document.documentElement.hasAttribute("data-questionnaire-preview")) initialize().catch(fatalError);

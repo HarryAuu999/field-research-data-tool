@@ -1,4 +1,4 @@
-import { quantile, sampleStandardDeviation } from "./statistics.js?v=1.5";
+import { quantile, sampleStandardDeviation } from "./statistics.js?v=1.5.1";
 
 const DEG = Math.PI / 180;
 const escape = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -61,18 +61,18 @@ function line(field, value, radius, attributes) {
   return `<line x1="${fmt(x)}" y1="${fmt(y)}" x2="${fmt(endX)}" y2="${fmt(endY)}" ${attributes}/>`;
 }
 
-function image(field) {
-  return `<image href="${escape(field.image.src)}" width="${field.image.width}" height="${field.image.height}" preserveAspectRatio="xMidYMid meet"/>`;
+function image(field, src = field.image.src) {
+  return `<image href="${escape(src)}" width="${field.image.width}" height="${field.image.height}" preserveAspectRatio="xMidYMid meet"/>`;
 }
 
-export function imageAngleControlHtml(field, answer) {
+export function imageAngleControlHtml(field, answer, imageSource) {
   const selected = isImageAngleValue(field, answer);
   const value = selected ? answer : Math.max(field.angle.min, Math.min(field.angle.max, 0));
   const [x, y] = angleCenter(field);
   const radius = field.angle.radius * field.image.width;
   return `<div class="image-angle-workspace" data-angle-selected="${selected}">
     <svg class="image-angle-canvas" viewBox="0 0 ${field.image.width} ${field.image.height}" role="img" aria-label="${escape(field.image.alt || field.label)}，可旋转的角度指示线">
-      ${image(field)}
+      ${image(field, imageSource)}
       ${line(field, 0, radius, 'class="image-angle-baseline"')}
       ${line(field, value, radius, 'class="image-angle-ray" data-angle-ray')}
       <circle cx="${fmt(x)}" cy="${fmt(y)}" r="${fmt(field.image.width * 0.007)}" class="image-angle-center"/>

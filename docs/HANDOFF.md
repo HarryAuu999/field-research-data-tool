@@ -1,6 +1,10 @@
 # AuNote 交接说明
 
-更新日期：2026-12-01。本文是开发交接入口；问卷字段细节以 docs/questionnaire-template.md 和 js/questionnaire-schema.js 为准，协作规则以根目录 AGENTS.md 为准。
+更新日期：2026-12-01。本文是开发交接入口。问卷字段细节以 docs/questionnaire-template.md 和 js/questionnaire-schema.js 为准，协作规则以根目录 AGENTS.md 为准。
+
+## V1.5.1 A/B 测试、样品分组与问卷预览
+
+在 [A/B 遥控器示例](../examples/fan-remote-ab-usability.json)中，计时任务按参与者交替执行，事后评分按指标把两款放在同一页。[独立样本示例](../examples/fan-remote-independent-usability.json)在第一页选样品，分析按样品汇总。使用 [HTML 预览工具](questionnaire-ai-guide.md#14-电脑上预览问卷)在手机导入前核对问卷。首次使用可手动导入可用性测试示例。
 
 ## V1.5 可用性测试与问卷管理
 
@@ -50,7 +54,7 @@ V1.4.8–V1.4.9的UI及更新提示已保留：主页“当前问卷”24px、�
 
 | 对象 | 当前状态 | 证据与限制 |
 | --- | --- | --- |
-| 正式版 | V1.5 支持可用性测试和问卷选择与管理。 | https://harryauu999.github.io/field-research-data-tool/；源码为本仓库 `main`。独立热力图 HTML 模板在 `tools/heatmap-report-template.html`，AI 用法在 `docs/heatmap-ai-guide.md`，不嵌入简易分析。 |
+| 正式版 | V1.5.1，可用性测试计时、评分分析、配对与独立样本流程、电脑 HTML 问卷预览。 | https://harryauu999.github.io/field-research-data-tool/，源码为本仓库 `main`。独立热力图 HTML 模板在 `tools/heatmap-report-template.html`，AI 用法在 `docs/heatmap-ai-guide.md`。 |
 | Beta 源码 | 独立分支 `codex/aunote-beta-1.4.2`，V1.4.2-beta.5 | https://github.com/HarryAuu999/field-research-data-tool/tree/codex/aunote-beta-1.4.2；正式版仅合入本次所需功能，不用此分支覆盖 `main` 的问卷初始化逻辑。 |
 | Beta 网页 | 独立公开 GitHub Pages | https://harryauu999.github.io/aunote-beta/；发布仓库 https://github.com/HarryAuu999/aunote-beta。源码分支更新后，还需单独更新发布仓库。 |
 

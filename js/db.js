@@ -177,10 +177,37 @@ export const getDraft = (templateKey) => getOne(STORES.drafts, templateKey);
 export const putDraft = (draft) => putOne(STORES.drafts, draft);
 export const deleteDraft = (templateKey) => deleteOne(STORES.drafts, templateKey);
 
-export async function deleteTemplateCascade(templateKeys) {
+const comparisonOrderKey = (templateId) => `comparisonNextOrder:${templateId}`;
+
+export async function startComparisonDraft(templateId, draft, firstFieldIndexes) {
+  const db = await openDatabase();
+  const transaction = db.transaction([STORES.drafts, STORES.settings], "readwrite");
+  const done = transactionDone(transaction);
+  const drafts = transaction.objectStore(STORES.drafts);
+  const settings = transaction.objectStore(STORES.settings);
+  const key = comparisonOrderKey(templateId);
+  const existing = drafts.get(draft.templateKey);
+  let savedDraft;
+  existing.onsuccess = () => {
+    savedDraft = existing.result;
+    if (savedDraft) return;
+    const next = settings.get(key);
+    next.onsuccess = () => {
+      const comparisonOrder = next.result?.value === "BA" ? "BA" : "AB";
+      savedDraft = { ...draft, comparisonOrder, currentIndex: firstFieldIndexes[comparisonOrder] };
+      drafts.put(savedDraft);
+      settings.put({ key, value: comparisonOrder === "AB" ? "BA" : "AB" });
+    };
+  };
+  await done;
+  return savedDraft;
+}
+
+export async function deleteTemplateCascade(templateKeys, templateId) {
   const db = await openDatabase();
   const transaction = db.transaction([STORES.templates, STORES.records, STORES.drafts, STORES.settings], "readwrite");
   const index = transaction.objectStore(STORES.records).index("templateKey");
+  transaction.objectStore(STORES.settings).delete(comparisonOrderKey(templateId));
   for (const key of templateKeys) {
     transaction.objectStore(STORES.templates).delete(key);
     transaction.objectStore(STORES.drafts).delete(key);

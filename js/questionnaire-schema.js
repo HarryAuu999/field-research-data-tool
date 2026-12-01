@@ -1,9 +1,26 @@
-import { SUPPORTED_FIELD_TYPES } from "./questionnaire-editor.js?v=1.5";
-import { DESCRIPTIVE_STATISTICS } from "./statistics.js?v=1.5";
-import { angleDistribution, validateImageAngleField } from "./image-angle.js?v=1.5";
+import { SUPPORTED_FIELD_TYPES } from "./questionnaire-editor.js?v=1.5.1";
+import { DESCRIPTIVE_STATISTICS } from "./statistics.js?v=1.5.1";
+import { angleDistribution, validateImageAngleField } from "./image-angle.js?v=1.5.1";
 
 const ANALYSIS_TYPES = new Set(["distribution", "descriptiveDistribution", "imageRangeHeatmap", "categoricalFrequency", "angleDistribution", "pairedTTest", "timedTaskSummary", "scoreSummary"]);
 const ANALYSIS_THEMES = new Set(["blue", "orange"]);
+
+export function groupQuestionnairePages(fields) {
+  const pages = [];
+  fields.forEach((field, fieldIndex) => {
+    const pageId = field.page?.trim() || null;
+    const previous = pages.at(-1);
+    const item = { field, fieldIndex };
+    if (pageId && previous?.pageId === pageId) previous.items.push(item);
+    else pages.push({ pageId, items: [item] });
+  });
+  return pages;
+}
+
+export function comparisonPageVariant({ items }) {
+  const variant = items[0].field.variant;
+  return variant && items.every(({ field }) => field.variant === variant) ? variant : null;
+}
 
 function deepClone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -134,6 +151,9 @@ export function validateTemplate(input, { importedAt = new Date().toISOString() 
   }
   if (!Array.isArray(input.fields) || input.fields.length === 0) throw new Error("问卷至少需要一道题目");
 
+  if (input.comparisonOrder !== undefined && input.comparisonOrder !== "alternate") {
+    throw new Error("comparisonOrder 仅支持 alternate");
+  }
   const ids = new Set();
   input.fields.forEach((field, index) => {
     if (!field || typeof field !== "object") throw new Error(`第${index + 1}项不是有效题目`);
@@ -144,6 +164,20 @@ export function validateTemplate(input, { importedAt = new Date().toISOString() 
     if (typeof field.label !== "string" || !field.label.trim()) throw new Error(`题目 ${field.id} 缺少标题`);
     if (field.page !== undefined && (typeof field.page !== "string" || !field.page.trim())) {
       throw new Error(`题目 ${field.id} 的 page 必须是非空字符串`);
+    }
+    if (field.variant !== undefined && !["A", "B"].includes(field.variant)) {
+      throw new Error(`题目 ${field.label} 的方案必须是 A 或 B`);
+    }
+    if (field.comparisonBlock !== undefined && (!field.variant || typeof field.comparisonBlock !== "string" || !field.comparisonBlock.trim())) {
+      throw new Error(`题目 ${field.label} 的 comparisonBlock 必须是非空文字，且需要指定方案`);
+    }
+    const previous = input.fields[index - 1];
+    if (field.page && previous?.page?.trim() === field.page.trim()) {
+      const mixesVariants = previous.variant !== field.variant;
+      if (previous.comparisonBlock !== field.comparisonBlock
+        || (mixesVariants && (!previous.variant || !field.variant || field.comparisonBlock !== undefined))) {
+        throw new Error("同一页须属于同一测试阶段；A、B 同页时各题均须标注方案，且不设置 comparisonBlock");
+      }
     }
     if (["singleChoice", "multiChoice"].includes(field.type)) {
       if (!Array.isArray(field.options) || field.options.length === 0) throw new Error(`题目 ${field.label} 缺少选项`);
@@ -209,6 +243,37 @@ export function validateTemplate(input, { importedAt = new Date().toISOString() 
       }
     }
   });
+
+  if (input.comparisonOrder === "alternate") {
+    const blocks = [];
+    let block = null;
+    for (const page of groupQuestionnairePages(input.fields)) {
+      const variant = comparisonPageVariant(page);
+      if (!variant) {
+        block = null;
+        continue;
+      }
+      const blockId = page.items[0].field.comparisonBlock;
+      if (!block || block.id !== blockId) {
+        block = { id: blockId, variants: new Set() };
+        blocks.push(block);
+      }
+      block.variants.add(variant);
+    }
+    if (!blocks.length || blocks.some(({ variants }) => variants.size !== 2)) {
+      throw new Error("A/B 交替顺序的每个测试阶段都需要 A 和 B 方案的题目");
+    }
+  }
+
+  if (input.sampleGroupField !== undefined) {
+    const [field, next] = input.fields;
+    if (field.id !== input.sampleGroupField || field.type !== "singleChoice" || field.required !== true) {
+      throw new Error("sampleGroupField 必须引用第一道必填单选题");
+    }
+    if (field.options.length < 2) throw new Error("样品分组至少需要两个选项");
+    if (field.page && field.page.trim() === next?.page?.trim()) throw new Error("样品选择须放在独立的第一页");
+    if (field.variant) throw new Error("样品选择属于公共题，需放在方案题目之前");
+  }
 
   if (input.recordLabelField !== undefined) {
     if (typeof input.recordLabelField !== "string" || !ids.has(input.recordLabelField)) {

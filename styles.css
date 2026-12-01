@@ -734,6 +734,10 @@ button:disabled { opacity: 0.38; }
 .overview-question-row .swipe-content { min-height: 0; display: block; border-radius: 0; }
 .overview-question-row.revealed .swipe-content { transform: translateX(-64px); }
 .overview-question-row:last-child .overview-question, .overview-question-row:last-child .overview-section { border-bottom: 0; }
+.template-comparison-label { white-space: nowrap; }
+.question-variant { font-weight: 750; }
+.question-variant[data-variant="A"] { color: #b65300; }
+.question-variant[data-variant="B"] { color: #7541a6; }
 .overview-question-heading {
   display: flex;
   align-items: center;
@@ -925,8 +929,8 @@ button:disabled { opacity: 0.38; }
 .percentile-summary { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; text-align: center; }
 .analysis-empty { margin-top: 12px; padding: 36px 12px; color: var(--quiet); text-align: center; }
 .heatmap-card { display: grid; gap: 12px; }
-.heatmap-picker-label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
-.heatmap-picker-label select { width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
+:is(.heatmap-picker-label, .analysis-sample-picker) { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+:is(.heatmap-picker-label, .analysis-sample-picker) select { width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
 .heatmap-levels { display: flex; gap: 8px; }
 .heatmap-levels:empty { display: none; }
 .heatmap-levels button { flex: 1; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--muted); font: inherit; font-size: 13px; }
@@ -1202,7 +1206,7 @@ button:disabled { opacity: 0.38; }
   background: transparent;
 }
 .timed-task { display: grid; gap: 1.125rem; }
-.timed-task-intro { margin-bottom: 0.5rem; }
+.timed-task-intro { margin-bottom: 0.25rem; }
 .timed-task-prompt { margin: 0; color: var(--ink); }
 .timed-task-card {
   padding: 1rem;

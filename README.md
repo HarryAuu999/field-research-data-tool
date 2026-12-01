@@ -24,7 +24,11 @@ AuNote 支持导入、编辑与复用问卷。**AI 负责协作设计与生成�
 
 ### 为现场采集设计
 
-采用面向手机的逐题填写流程，支持离线使用、草稿保存、问卷版本管理，以及历史样本查看与修改。
+采用面向手机的逐题填写流程，支持离线使用、草稿保存、问卷编辑，以及历史样本查看与修改。编辑保存后，已有样本继续归属原问卷。
+
+### 可用性测试
+
+按任务记录用时、操作成功或失败，以及误触、犹豫等现场观察。简易分析可汇总任务成功率、成功用时中位数和主观评分。配对测试可交替分配 A→B、B→A 顺序，独立样本问卷可在第一页选择样品，并按样品查看汇总。
 
 ### 图片点位、范围与热力图
 
@@ -61,7 +65,7 @@ AuNote 不要求账户，也不依赖后端业务服务器保存问卷数据。�
 ## 快速开始
 
 1. 在手机打开 **[AuNote](https://harryauu999.github.io/field-research-data-tool/)**。首次使用请联网加载；建议添加到主屏幕。
-2. 使用内置示例问卷，或者根据[AI 问卷转换指南](docs/questionnaire-ai-guide.md)生成并导入自己的 JSON。
+2. 使用内置示例问卷，或者请 AI 生成 JSON 和 HTML 预览。先在电脑上核对题目和流程，确认后再将 JSON 导入手机上的 AuNote。见[AI 问卷转换指南](docs/questionnaire-ai-guide.md#14-电脑上预览问卷)。
 3. 开始采集，按需保存草稿、检查样本及查看简易分析。
 4. 导出 Excel 进行后续分析；定期导出完整 JSON 用于备份与恢复。
 
@@ -70,6 +74,8 @@ AuNote 不要求账户，也不依赖后端业务服务器保存问卷数据。�
 | 我想做什么 | 从这里开始 |
 | --- | --- |
 | 向 AI 描述研究目标，生成 AuNote 问卷 | [AI 问卷转换指南](docs/questionnaire-ai-guide.md) |
+| 试用任务计时、成功率和主观评分 | [A/B 风扇遥控器问卷](examples/fan-remote-ab-usability.json) · [独立样本问卷](examples/fan-remote-independent-usability.json) |
+| 确认问卷分析方案，并在导出数据后执行统计分析 | [人因研究统计分析指南](docs/statistical-analysis-guide.md) |
 | 研究接触、疼痛、压力感等区域，需要底图或图片标注 | [AI 图片标注研究指南](docs/image-annotation-ai-guide.md) |
 | 查找或贡献耳、手、足、人体通用底图 | [底图库目录](assets/base-images/README.md) · [贡献流程](CONTRIBUTING.md) |
 | 生成冷静、清晰、适合标注的灰度底图 | [底图设计规范与生成 Prompt](prompts/annotation-base-image.md) |

@@ -1,0 +1,344 @@
+{
+  "schemaVersion": 1,
+  "id": "fan-remote-ab-usability",
+  "version": "1.2",
+  "title": "风扇遥控器按键可用性测试（AB 随机）",
+  "description": "每位参与者都测试 A、B 两款遥控器，按配对样本比较可用性。",
+  "comparisonOrder": "alternate",
+  "fields": [
+    {
+      "id": "a-power-on-first",
+      "type": "timedTask",
+      "variant": "A",
+      "label": "使用 A 遥控器打开风扇",
+      "stage": "直觉操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "first"
+    },
+    {
+      "id": "a-speed-two-first",
+      "type": "timedTask",
+      "variant": "A",
+      "label": "使用 A 遥控器把风速从一档调到二档",
+      "stage": "直觉操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "first"
+    },
+    {
+      "id": "a-timer-one-hour-first",
+      "type": "timedTask",
+      "variant": "A",
+      "label": "使用 A 遥控器设定 1 小时后关机",
+      "stage": "直觉操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "first"
+    },
+    {
+      "id": "b-power-on-first",
+      "type": "timedTask",
+      "variant": "B",
+      "label": "使用 B 遥控器打开风扇",
+      "stage": "直觉操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "first"
+    },
+    {
+      "id": "b-speed-two-first",
+      "type": "timedTask",
+      "variant": "B",
+      "label": "使用 B 遥控器把风速从一档调到二档",
+      "stage": "直觉操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "first"
+    },
+    {
+      "id": "b-timer-one-hour-first",
+      "type": "timedTask",
+      "variant": "B",
+      "label": "使用 B 遥控器设定 1 小时后关机",
+      "stage": "直觉操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "first"
+    },
+    {
+      "id": "joint-learning",
+      "type": "section",
+      "label": "统一学习",
+      "description": "完成两款遥控器的直觉操作后，按本次测试顺序分别演示开机、调风速和设定时。"
+    },
+    {
+      "id": "a-power-on-learned",
+      "type": "timedTask",
+      "variant": "A",
+      "label": "使用 A 遥控器打开风扇",
+      "stage": "学习后操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "learned"
+    },
+    {
+      "id": "a-speed-two-learned",
+      "type": "timedTask",
+      "variant": "A",
+      "label": "使用 A 遥控器把风速从一档调到二档",
+      "stage": "学习后操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "learned"
+    },
+    {
+      "id": "a-timer-one-hour-learned",
+      "type": "timedTask",
+      "variant": "A",
+      "label": "使用 A 遥控器设定 1 小时后关机",
+      "stage": "学习后操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "learned"
+    },
+    {
+      "id": "b-power-on-learned",
+      "type": "timedTask",
+      "variant": "B",
+      "label": "使用 B 遥控器打开风扇",
+      "stage": "学习后操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "learned"
+    },
+    {
+      "id": "b-speed-two-learned",
+      "type": "timedTask",
+      "variant": "B",
+      "label": "使用 B 遥控器把风速从一档调到二档",
+      "stage": "学习后操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "learned"
+    },
+    {
+      "id": "b-timer-one-hour-learned",
+      "type": "timedTask",
+      "variant": "B",
+      "label": "使用 B 遥控器设定 1 小时后关机",
+      "stage": "学习后操作",
+      "eventLabels": [
+        "误触",
+        "犹豫",
+        "求助"
+      ],
+      "required": true,
+      "comparisonBlock": "learned"
+    },
+    {
+      "id": "a-memorability",
+      "type": "number",
+      "variant": "A",
+      "page": "score-memorability",
+      "label": "A 遥控器：操作有多容易记住？",
+      "description": "1 分很难记住，5 分很容易记住。支持到小数点后一位。",
+      "placeholder": "1–5 分",
+      "integer": false
+    },
+    {
+      "id": "b-memorability",
+      "type": "number",
+      "variant": "B",
+      "page": "score-memorability",
+      "label": "B 遥控器：操作有多容易记住？",
+      "description": "1 分很难记住，5 分很容易记住。支持到小数点后一位。",
+      "placeholder": "1–5 分",
+      "integer": false
+    },
+    {
+      "id": "a-convenience",
+      "type": "number",
+      "variant": "A",
+      "page": "score-convenience",
+      "label": "A 遥控器：操作有多便捷？",
+      "description": "1 分很不便捷，5 分很便捷。支持到小数点后一位。",
+      "placeholder": "1–5 分",
+      "integer": false
+    },
+    {
+      "id": "b-convenience",
+      "type": "number",
+      "variant": "B",
+      "page": "score-convenience",
+      "label": "B 遥控器：操作有多便捷？",
+      "description": "1 分很不便捷，5 分很便捷。支持到小数点后一位。",
+      "placeholder": "1–5 分",
+      "integer": false
+    },
+    {
+      "id": "a-feedback",
+      "type": "number",
+      "variant": "A",
+      "page": "score-feedback",
+      "label": "A 遥控器：按键反馈有多清楚？",
+      "description": "1 分很不清楚，5 分很清楚。支持到小数点后一位。",
+      "placeholder": "1–5 分",
+      "integer": false
+    },
+    {
+      "id": "b-feedback",
+      "type": "number",
+      "variant": "B",
+      "page": "score-feedback",
+      "label": "B 遥控器：按键反馈有多清楚？",
+      "description": "1 分很不清楚，5 分很清楚。支持到小数点后一位。",
+      "placeholder": "1–5 分",
+      "integer": false
+    },
+    {
+      "id": "a-satisfaction",
+      "type": "number",
+      "variant": "A",
+      "page": "score-satisfaction",
+      "label": "A 遥控器：你对整体操作有多满意？",
+      "description": "1 分很不满意，5 分很满意。支持到小数点后一位。",
+      "placeholder": "1–5 分",
+      "integer": false
+    },
+    {
+      "id": "b-satisfaction",
+      "type": "number",
+      "variant": "B",
+      "page": "score-satisfaction",
+      "label": "B 遥控器：你对整体操作有多满意？",
+      "description": "1 分很不满意，5 分很满意。支持到小数点后一位。",
+      "placeholder": "1–5 分",
+      "integer": false
+    }
+  ],
+  "analyses": [
+    {
+      "type": "timedTaskSummary",
+      "fields": [
+        {
+          "id": "a-power-on-first"
+        },
+        {
+          "id": "a-speed-two-first"
+        },
+        {
+          "id": "a-timer-one-hour-first"
+        },
+        {
+          "id": "b-power-on-first"
+        },
+        {
+          "id": "b-speed-two-first"
+        },
+        {
+          "id": "b-timer-one-hour-first"
+        },
+        {
+          "id": "a-power-on-learned"
+        },
+        {
+          "id": "a-speed-two-learned"
+        },
+        {
+          "id": "a-timer-one-hour-learned"
+        },
+        {
+          "id": "b-power-on-learned"
+        },
+        {
+          "id": "b-speed-two-learned"
+        },
+        {
+          "id": "b-timer-one-hour-learned"
+        }
+      ]
+    },
+    {
+      "type": "scoreSummary",
+      "fields": [
+        {
+          "id": "a-memorability",
+          "label": "A · 易记性"
+        },
+        {
+          "id": "b-memorability",
+          "label": "B · 易记性"
+        },
+        {
+          "id": "a-convenience",
+          "label": "A · 操作便捷"
+        },
+        {
+          "id": "b-convenience",
+          "label": "B · 操作便捷"
+        },
+        {
+          "id": "a-feedback",
+          "label": "A · 反馈清晰"
+        },
+        {
+          "id": "b-feedback",
+          "label": "B · 反馈清晰"
+        },
+        {
+          "id": "a-satisfaction",
+          "label": "A · 整体满意"
+        },
+        {
+          "id": "b-satisfaction",
+          "label": "B · 整体满意"
+        }
+      ]
+    }
+  ]
+}

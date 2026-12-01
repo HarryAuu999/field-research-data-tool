@@ -177,7 +177,7 @@ export function scoreSummary(field, records) {
   const values = [];
   for (const record of records) {
     const answer = record.answers?.[field.id];
-    const value = comparisonValue(field, record.answers?.[field.id]);
+    const value = comparisonValue(field, answer);
     if (value !== null) values.push(value);
   }
   const { count, mean, median } = descriptiveStatistics(values);

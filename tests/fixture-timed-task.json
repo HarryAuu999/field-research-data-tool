@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "headphone-usability-timer-demo",
+  "version": "1.1",
+  "title": "计时任务回归测试",
+  "fields": [
+    {
+      "id": "play-first",
+      "type": "timedTask",
+      "label": "打开风扇",
+      "stage": "直觉操作",
+      "eventLabels": ["误触", "犹豫", "求助"],
+      "required": true
+    },
+    {
+      "id": "volume-first",
+      "type": "timedTask",
+      "label": "提高风速",
+      "stage": "直觉操作",
+      "eventLabels": ["误触", "犹豫", "求助"],
+      "required": true
+    },
+    {
+      "id": "learning",
+      "type": "section",
+      "label": "统一学习",
+      "description": "按照同一流程为参与者演示打开风扇和提高风速的操作，再进入学习后测试。"
+    },
+    {
+      "id": "play-learned",
+      "type": "timedTask",
+      "label": "打开风扇",
+      "stage": "学习后操作",
+      "eventLabels": ["误触", "犹豫", "求助"],
+      "required": true
+    },
+    {
+      "id": "volume-learned",
+      "type": "timedTask",
+      "label": "提高风速",
+      "stage": "学习后操作",
+      "eventLabels": ["误触", "犹豫", "求助"],
+      "required": true
+    },
+    { "id": "memorability", "type": "rating", "label": "操作容易记住吗？", "min": 1, "max": 5 },
+    { "id": "convenience", "type": "rating", "label": "操作便捷程度", "min": 1, "max": 5 },
+    { "id": "feedback", "type": "rating", "label": "操作反馈评分", "min": 1, "max": 5 },
+    { "id": "satisfaction", "type": "rating", "label": "整体满意度", "min": 1, "max": 5 }
+  ],
+  "analyses": [
+    {
+      "type": "timedTaskSummary",
+      "fields": [
+        { "id": "play-first" },
+        { "id": "volume-first" },
+        { "id": "play-learned" },
+        { "id": "volume-learned" }
+      ]
+    },
+    {
+      "type": "scoreSummary",
+      "fields": [
+        { "id": "memorability" },
+        { "id": "convenience" },
+        { "id": "feedback" },
+        { "id": "satisfaction" }
+      ]
+    }
+  ]
+}
