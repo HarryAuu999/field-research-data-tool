@@ -8,12 +8,20 @@ import {
   modes,
   pairedTTest,
   quantile,
-  sampleStandardDeviation
+  sampleStandardDeviation,
+  scoreSummary
 } from "../js/statistics.js";
 
 function closeTo(actual, expected, message) {
   assert.ok(Math.abs(actual - expected) < 1e-10, `${message}: ${actual} !== ${expected}`);
 }
+
+const scoreRecords = (values) => values.map((value) => ({ answers: { score: value } }));
+const ratingScore = { id: "score", type: "rating", min: 0, max: 5, unknownOption: { id: "unknown" } };
+assert.deepEqual(scoreSummary(ratingScore, scoreRecords([0, 4, "5", "unknown", "", null, 6, 2.5])), { count: 3, mean: 3, median: 4 });
+const numericScore = { id: "score", type: "number" };
+assert.deepEqual(scoreSummary(numericScore, scoreRecords(["3.5", 4, "4.5", "", "无效"])), { count: 3, mean: 4, median: 4 });
+assert.deepEqual(scoreSummary(ratingScore, scoreRecords(["unknown", ""])), { count: 0, mean: null, median: null });
 
 const odd = descriptiveStatistics([1, 2, 3, 4, 5]);
 const ratingA = { id: "a", type: "rating", min: 0, max: 5 };

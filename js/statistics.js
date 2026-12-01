@@ -172,6 +172,18 @@ export function ratingValue(field, answer) {
   return Number.isInteger(value) && value >= field.min && value <= field.max ? value : null;
 }
 
+export function scoreSummary(field, records) {
+  if (!["rating", "number"].includes(field.type)) return { count: 0, mean: null, median: null };
+  const values = [];
+  for (const record of records) {
+    const answer = record.answers?.[field.id];
+    const value = comparisonValue(field, record.answers?.[field.id]);
+    if (value !== null) values.push(value);
+  }
+  const { count, mean, median } = descriptiveStatistics(values);
+  return { count, mean, median };
+}
+
 export function pairedTTest(fieldA, fieldB, records) {
   const differences = [];
   let roundoff = 0;

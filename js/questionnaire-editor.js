@@ -6,6 +6,7 @@ const TYPE_LABELS = {
   singleChoice: "单选",
   multiChoice: "多选",
   rating: "评分",
+  timedTask: "计时任务",
   imageRange: "图片范围标注",
   imageAngle: "图片角度",
   section: "标题与备注"
@@ -61,6 +62,7 @@ export function makeQuestion(type, fields = []) {
   if (["shortText", "longText"].includes(type)) return { ...common, placeholder: "" };
   if (type === "number") return { ...common, placeholder: "", unit: "", integer: false };
   if (type === "repeatedNumber") return { ...common, repeatCount: 3, minEntries: 1, unit: "", placeholder: "" };
+  if (type === "timedTask") return { ...common, label: "新任务", required: true };
   if (["singleChoice", "multiChoice"].includes(type)) {
     const field = { ...common, options: [] };
     field.options = [
@@ -91,7 +93,7 @@ export function changeQuestionType(field, type, fields = []) {
   changed.id = field.id;
   changed.label = field.label;
   changed.description = field.description || "";
-  if (field.page) changed.page = field.page;
+  if (field.page && type !== "timedTask") changed.page = field.page;
   if (type !== "section") changed.required = Boolean(field.required);
   if (field.image) changed.image = JSON.parse(JSON.stringify(field.image));
   return changed;

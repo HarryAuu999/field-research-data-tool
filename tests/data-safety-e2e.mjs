@@ -119,6 +119,49 @@ try {
     assert.deepEqual(await snapshot(page), before);
   });
 
+  await check("questionnaire overwrite rolls back with its response reassignment", async (page) => {
+    const result = await page.evaluate(async () => {
+      const db = await import("./js/db.js");
+      const current = await db.getTemplate("ear-anthropometry-survey@1.4");
+      const previousKey = "ear-anthropometry-survey@1.3";
+      const editorKey = `templateEditorDraft:${current.key}`;
+      await db.putTemplate({ ...current, key: previousKey, version: "1.3" });
+      const timestamp = "2026-01-01T00:00:00.000Z";
+      await db.putRecord({ id: "previous-response", templateKey: previousKey, answers: { note: "合成答案" },
+        createdAt: timestamp, updatedAt: timestamp });
+      await db.setSetting(editorKey, { title: "修改稿" });
+      const edited = { ...current, title: "覆盖后的问卷" };
+      const draft = { templateKey: previousKey, currentIndex: 0, answers: {}, createdAt: timestamp, updatedAt: timestamp };
+      await db.putDraft(draft);
+      const withDraft = await db.exportDatabaseState();
+      const draftBlock = await db.saveEditedQuestionnaire(edited, editorKey).catch((error) => error.message);
+      const afterDraftBlock = await db.exportDatabaseState();
+      await db.deleteDraft(previousKey);
+
+      const before = await db.exportDatabaseState();
+      const update = IDBCursorWithValue.prototype.update;
+      let forcedAbort = false;
+      IDBCursorWithValue.prototype.update = function (value) {
+        const request = update.call(this, value);
+        request.addEventListener("success", () => {
+          this.source.objectStore.transaction.abort();
+          forcedAbort = true;
+        }, { once: true });
+        return request;
+      };
+      try {
+        await db.saveEditedQuestionnaire(edited, editorKey).catch(() => {});
+      } finally {
+        IDBCursorWithValue.prototype.update = update;
+      }
+      return { withDraft, afterDraftBlock, draftBlock, before, after: await db.exportDatabaseState(), forcedAbort };
+    });
+    assert.match(result.draftBlock, /未完成草稿/);
+    assert.deepEqual(result.afterDraftBlock, result.withDraft);
+    assert.ok(result.forcedAbort, "没有触发样本重新关联后的事务中断");
+    assert.deepEqual(result.after, result.before, "样本重新关联失败时，应回滚问卷、样本和设置的全部写入");
+  });
+
   await check("failed record completion rolls back both writes; retry saves once", async (page) => {
     await page.evaluate(async () => {
       const db = await import("./js/db.js");

@@ -2,6 +2,8 @@
 
 这份说明给分析 AuNote `imageRange` 导出数据的 AI 和研究人员使用。无需通读 `js/app.js`：先读本文件，再运行 [`tools/render-image-range-heatmaps.py`](../tools/render-image-range-heatmaps.py)。脚本只读 Excel 和底图，在本地生成匿名 PNG；不会修改问卷或记录。
 
+接收导出数据时，先按[完整分析工作流](statistical-analysis-guide.md#收到数据后的电脑端分析)核对原问卷与已确认的分析约定。本文件负责热力图复现；研究同时约定的数值比较、相关检验或效应量由接收数据的 Agent 一并完成，并在结果中分别报告。
+
 ## 最短流程
 
 1. 在 AuNote 当前问卷点击“导出数据”，取得含 `Responses` 和 `Annotations` 工作表的 `.xlsx`。不要仅用截图或把逐点记录复制成文字。

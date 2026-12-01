@@ -201,7 +201,7 @@ await overviewLeaveDialog.getByRole("button", { name: "继续编辑", exact: tru
 await noRecordPage.getByRole("button", { name: "保存问卷", exact: true }).waitFor();
 
 await noRecordPage.getByRole("button", { name: "保存问卷", exact: true }).click();
-await noRecordPage.locator("#toast", { hasText: "问卷已保存为" }).waitFor();
+await noRecordPage.locator("#toast", { hasText: "问卷已保存" }).waitFor();
 await noRecordPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
 const savedToastPosition = await noRecordPage.evaluate(() => {
   const toast = document.querySelector("#toast").getBoundingClientRect();
@@ -210,9 +210,9 @@ const savedToastPosition = await noRecordPage.evaluate(() => {
 });
 assert(savedToastPosition.toastBottom < savedToastPosition.footerTop, "问卷保存成功提示遮挡了底部操作按钮");
 const noRecordData = await databaseSnapshot(noRecordPage);
-assert(!noRecordData.templates.some((item) => item.key === emptySource.key), "无记录问卷编辑后仍保留旧的空模板");
-const replaced = noRecordData.templates.find((item) => item.title === "无记录问卷修改测试");
-assert(replaced?.id === emptySource.id && replaced.version === "1.1", "无记录问卷没有在同一身份下更新版本");
+const replaced = noRecordData.templates.find((item) => item.key === emptySource.key);
+assert(replaced?.title === "无记录问卷修改测试" && replaced.version === emptySource.version, "无记录问卷没有保存到原问卷");
+assert(noRecordData.templates.filter((item) => item.id === emptySource.id).length === 1, "保存无记录问卷时新增了版本");
 assert(replaced.fields.some((field) => field.label === "新增数字题" && field.type === "number"), "新增数字题没有按数字题型保存");
 assert(replaced.fields.some((field) => field.id === "name" && field.type === "longText"), "已有问题的题型修改没有保存");
 assert(noRecordData.settings.find((item) => item.key === "currentTemplateKey")?.value === replaced.key, "修改后的版本没有成为当前问卷");
@@ -222,27 +222,21 @@ const recordedContext = await browser.newContext({ viewport: { width: 390, heigh
 const recordedPage = await recordedContext.newPage();
   await recordedPage.goto(process.env.AUNOTE_TEST_URL || "http://127.0.0.1:4173/", { waitUntil: "networkidle" });
 await recordedPage.evaluate(async () => {
-  const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open("research-notebook", 1);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+  const { getTemplate, putTemplate, putRecord } = await import("./js/db.js");
+  const current = await getTemplate("ear-anthropometry-survey@1.4");
+  const previousKey = "ear-anthropometry-survey@1.3";
+  await putTemplate({ ...current, key: previousKey, version: "1.3", importedAt: "2026-09-01T00:00:00.000Z" });
+  await putRecord({
+    id: "existing-record",
+    recordNumber: "R-EXISTING",
+    templateKey: previousKey,
+    answers: { name: { value: "旧版参与者", anonymous: false }, preferenceReason: "旧版本答案" },
+    createdAt: "2026-09-01T00:00:00.000Z",
+    updatedAt: "2026-09-02T00:00:00.000Z"
   });
-  await new Promise((resolve, reject) => {
-    const transaction = db.transaction("records", "readwrite");
-    transaction.objectStore("records").put({
-      id: "existing-record",
-      recordNumber: "R-EXISTING",
-      templateKey: "ear-anthropometry-survey@1.4",
-      answers: { preferenceReason: "旧版本答案" },
-      createdAt: "2026-09-01T00:00:00.000Z",
-      updatedAt: "2026-09-01T00:00:00.000Z"
-    });
-    transaction.oncomplete = resolve;
-    transaction.onerror = () => reject(transaction.error);
-  });
-  db.close();
 });
 await recordedPage.reload({ waitUntil: "networkidle" });
+await recordedPage.getByText("1 份", { exact: true }).waitFor();
 await recordedPage.locator('[data-action="templates"]').first().click();
 await recordedPage.locator('[data-action="open-template"][data-key="ear-anthropometry-survey@1.4"]').click();
 await recordedPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
@@ -268,20 +262,27 @@ await reasonContent.dispatchEvent("pointerup", { pointerId: 32, pointerType: "to
 await reasonCard.locator('[data-action="delete-overview-question"]').click();
 await confirm(recordedPage, "删除问题");
 await recordedPage.getByRole("button", { name: "保存问卷", exact: true }).click();
-await recordedPage.locator("#toast", { hasText: "问卷已保存为" }).waitFor();
+await recordedPage.locator("#toast", { hasText: "问卷已保存" }).waitFor();
 await recordedPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
 const recordedData = await databaseSnapshot(recordedPage);
-const oldVersion = recordedData.templates.find((item) => item.key === "ear-anthropometry-survey@1.4");
-const newVersion = recordedData.templates.find((item) => item.key === "ear-anthropometry-survey@1.5");
-assert(oldVersion?.fields.some((field) => field.id === "preferenceReason"), "有记录问卷的旧版本问题被修改");
-assert(!newVersion?.fields.some((field) => field.id === "preferenceReason"), "新版本没有删除指定问题");
-assert(recordedData.records.some((item) => item.id === "existing-record" && item.templateKey === oldVersion.key && item.answers.preferenceReason === "旧版本答案"), "旧记录或旧答案被迁移或修改");
-assert(!recordedData.records.some((item) => item.templateKey === newVersion.key), "旧记录被错误迁移到了新版本");
+const savedQuestionnaire = recordedData.templates.find((item) => item.key === "ear-anthropometry-survey@1.4");
+assert(savedQuestionnaire && !savedQuestionnaire.fields.some((field) => field.id === "preferenceReason"), "原问卷没有保存题目修改");
+assert(recordedData.templates.filter((item) => item.id === savedQuestionnaire.id).length === 2, "保存额外创建了问卷版本");
+assert(await recordedPage.locator(".overview-versions").count() === 0, "问卷概览仍提供版本选择");
+const oldRecord = recordedData.records.find((item) => item.id === "existing-record");
+assert(recordedData.records.length === 1 && oldRecord?.templateKey === savedQuestionnaire.key, "旧样本没有继续归属当前问卷");
+assert(oldRecord.recordNumber === "R-EXISTING" && oldRecord.createdAt === "2026-09-01T00:00:00.000Z"
+  && oldRecord.updatedAt === "2026-09-02T00:00:00.000Z", "保存问卷修改了样本编号或时间");
+assert(oldRecord.answers.name.value === "旧版参与者" && oldRecord.answers.preferenceReason === "旧版本答案", "保存问卷修改了旧样本原答案");
 
 await recordedPage.locator('[data-action="leave-template-overview"]').click();
 await recordedPage.getByRole("heading", { name: "问卷管理", exact: true }).waitFor();
+const originalQuestionnaire = recordedPage.locator('[data-template-id="ear-anthropometry-survey"]');
+assert(await originalQuestionnaire.count() === 1, "按保存后，同一问卷的旧版仍被列为另一个条目");
+assert(await originalQuestionnaire.getAttribute("data-template-row") === savedQuestionnaire.key, "管理页没有把保存后的版本作为当前条目");
+assert(await originalQuestionnaire.getByText("1份记录", { exact: false }).isVisible(), "管理页没有显示各版本的记录合计");
 await recordedPage.waitForTimeout(100);
-await openHiddenAction(recordedPage, "duplicate-template", "ear-anthropometry-survey@1.5");
+await openHiddenAction(recordedPage, "duplicate-template", "ear-anthropometry-survey@1.4");
 await recordedPage.getByRole("heading", { name: "问卷管理", exact: true }).waitFor();
 const copyRow = recordedPage.locator('[data-action="open-template"]').filter({ hasText: "副本" }).first();
 await copyRow.waitFor();
@@ -291,7 +292,7 @@ await recordedPage.getByRole("heading", { name: "问卷概览", exact: true }).w
 assert(await recordedPage.getByText(/副本/, { exact: false }).count() > 0, "复制后的问卷不能从管理页进入概览");
 const copiedData = await databaseSnapshot(recordedPage);
 const copied = copiedData.templates.find((item) => item.title === "佩戴耳厚数据采集（副本）");
-assert(copied && copied.id !== oldVersion.id && copied.version === "1.0", "复制问卷没有生成独立身份和V1.0版本");
+assert(copied && copied.id !== savedQuestionnaire.id && copied.version === "1.0", "复制问卷没有生成独立身份和V1.0版本");
 assert(!copiedData.records.some((item) => item.templateKey === copied.key), "复制问卷错误地复制了记录");
 assert(copied.analyses?.some((analysis) => analysis.type === "angleDistribution"), "复制问卷没有保留简易分析设置");
 
@@ -307,24 +308,26 @@ assert(savedCopy.description === "第一行背景\n第二行背景", "另存为�
 assert(!savedCopyData.records.some((item) => item.templateKey === savedCopy.key), "另存为副本错误地复制了样本");
 await recordedPage.locator('[data-action="leave-template-overview"]').click();
 await recordedPage.getByRole("heading", { name: "问卷管理", exact: true }).waitFor();
+assert(await recordedPage.locator(`[data-template-id="${savedCopy.id}"]`).isVisible(), "另存为副本没有新增独立条目");
 await recordedPage.locator('[data-action="home"]').click();
 const multilineBackground = recordedPage.locator(".hero-description");
 assert(await multilineBackground.innerText() === "第一行背景\n第二行背景", "首页没有保留问卷背景换行");
 assert(await multilineBackground.evaluate((element) => getComputedStyle(element).whiteSpace) === "pre-line", "首页问卷背景没有启用换行显示");
 await recordedPage.locator('[data-action="templates"]').first().click();
 await recordedPage.locator('[data-action="open-template"][data-key="ear-anthropometry-survey@1.4"]').click();
+await recordedPage.locator('[data-action="select-template"][data-key="ear-anthropometry-survey@1.4"]').waitFor();
 await recordedPage.getByRole("button", { name: "选择此问卷", exact: true }).click();
 await recordedPage.getByText("1 份", { exact: true }).waitFor();
-const oldCsvDownloadPromise = recordedPage.waitForEvent("download");
+const downloadPromise = recordedPage.waitForEvent("download");
 await recordedPage.locator('[data-action="export-xlsx"]').click();
-const oldCsvDownload = await oldCsvDownloadPromise;
-await oldCsvDownload.saveAs("test-results/editor-old-version.xlsx");
-const oldWorkbook = await JSZip.loadAsync(await fs.readFile("test-results/editor-old-version.xlsx"));
-const oldResponses = await oldWorkbook.file("xl/worksheets/sheet1.xml").async("string");
-assert(oldResponses.includes("偏好原因") && oldResponses.includes("旧版本答案"), "旧版本Excel没有保留旧问题和旧答案");
-assert(!oldResponses.includes("偏好原因（已删除）"), "旧版本Excel错误地把采集时有效的问题标成已删除");
+const download = await downloadPromise;
+await download.saveAs("test-results/editor-saved-questionnaire.xlsx");
+const workbook = await JSZip.loadAsync(await fs.readFile("test-results/editor-saved-questionnaire.xlsx"));
+const responses = await workbook.file("xl/worksheets/sheet1.xml").async("string");
+assert(responses.includes("R-EXISTING") && responses.includes("旧版参与者"), "当前问卷的 Excel 缺少旧样本和保留的答案");
+assert(!responses.includes("偏好原因") && !responses.includes("旧版本答案"), "Excel 没有按当前问卷的题目导出");
 
 await recordedContext.close();
 
-console.log(JSON.stringify({ passed: true, scenarios: ["empty-template-replace", "recorded-template-versioning", "save-as-copy", "multiline-home-description", "copy-without-records", "long-press-reorder", "overview-swipe-delete", "swipe-outside-dismiss"] }, null, 2));
+console.log(JSON.stringify({ passed: true, scenarios: ["empty-template-replace", "recorded-template-overwrite-with-prior-responses", "save-as-copy", "multiline-home-description", "copy-without-records", "long-press-reorder", "overview-swipe-delete", "swipe-outside-dismiss"] }, null, 2));
 await browser.close();

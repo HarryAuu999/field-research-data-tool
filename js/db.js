@@ -98,22 +98,51 @@ export async function getSetting(key, fallback = null) {
 export const setSetting = (key, value) => putOne(STORES.settings, { key, value });
 export const deleteSetting = (key) => deleteOne(STORES.settings, key);
 
-export async function replaceEmptyTemplateVersion(oldKey, template) {
+export async function saveEditedQuestionnaire(template, editorDraftKey) {
   const db = await openDatabase();
   const transaction = db.transaction([STORES.templates, STORES.records, STORES.drafts, STORES.settings], "readwrite");
-  const recordStore = transaction.objectStore(STORES.records);
-  const draftStore = transaction.objectStore(STORES.drafts);
-  const recordRequest = recordStore.index("templateKey").count(oldKey);
-  const draftRequest = draftStore.get(oldKey);
-  const [records, draft] = await Promise.all([requestToPromise(recordRequest), requestToPromise(draftRequest)]);
-  if (records || draft) {
+  const done = transactionDone(transaction);
+  const templates = transaction.objectStore(STORES.templates);
+  const existing = templates.getAll();
+  let failure;
+  function abort(message) {
+    failure = new Error(message);
     transaction.abort();
-    throw new Error("问卷在编辑期间新增了记录或草稿，将改为保留旧版本");
   }
-  transaction.objectStore(STORES.templates).put(template);
-  transaction.objectStore(STORES.templates).delete(oldKey);
-  transaction.objectStore(STORES.settings).put({ key: "currentTemplateKey", value: template.key });
-  await transactionDone(transaction);
+  existing.onsuccess = () => {
+    const keys = new Set(existing.result.filter(({ id }) => id === template.id).map(({ key }) => key));
+    if (!keys.has(template.key)) {
+      abort("原问卷已经不存在");
+      return;
+    }
+    const draftKeys = transaction.objectStore(STORES.drafts).getAllKeys();
+    draftKeys.onsuccess = () => {
+      if (draftKeys.result.some((key) => keys.has(key))) {
+        abort("这份问卷有未完成草稿，请先处理草稿后再保存修改");
+        return;
+      }
+      templates.put(template);
+      const settings = transaction.objectStore(STORES.settings);
+      settings.put({ key: "currentTemplateKey", value: template.key });
+      settings.delete(editorDraftKey);
+      const index = transaction.objectStore(STORES.records).index("templateKey");
+      for (const key of keys) {
+        if (key === template.key) continue;
+        const request = index.openCursor(IDBKeyRange.only(key));
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) return;
+          cursor.update({ ...cursor.value, templateKey: template.key });
+          cursor.continue();
+        };
+      }
+    };
+  };
+  try {
+    await done;
+  } catch (error) {
+    throw failure || error;
+  }
   return template;
 }
 
@@ -129,13 +158,13 @@ export const putRecord = (record) => putOne(STORES.records, record);
 export const deleteRecord = (id) => deleteOne(STORES.records, id);
 
 // Completing a new response must not leave a saved record and its old draft.
-export async function completeDraft(record) {
+export async function completeDraft(record, draftKey = record.templateKey) {
   const db = await openDatabase();
   const transaction = db.transaction([STORES.records, STORES.drafts], "readwrite");
   const done = transactionDone(transaction);
   try {
     transaction.objectStore(STORES.records).put(record);
-    transaction.objectStore(STORES.drafts).delete(record.templateKey);
+    transaction.objectStore(STORES.drafts).delete(draftKey);
   } catch (error) {
     transaction.abort();
     await done.catch(() => {});
@@ -148,22 +177,22 @@ export const getDraft = (templateKey) => getOne(STORES.drafts, templateKey);
 export const putDraft = (draft) => putOne(STORES.drafts, draft);
 export const deleteDraft = (templateKey) => deleteOne(STORES.drafts, templateKey);
 
-export async function deleteTemplateCascade(templateKey) {
+export async function deleteTemplateCascade(templateKeys) {
   const db = await openDatabase();
-  const transaction = db.transaction([STORES.templates, STORES.records, STORES.drafts], "readwrite");
-  transaction.objectStore(STORES.templates).delete(templateKey);
-  transaction.objectStore(STORES.drafts).delete(templateKey);
-
-  const recordStore = transaction.objectStore(STORES.records);
-  const index = recordStore.index("templateKey");
-  const cursorRequest = index.openCursor(IDBKeyRange.only(templateKey));
-  cursorRequest.onsuccess = () => {
-    const cursor = cursorRequest.result;
-    if (!cursor) return;
-    cursor.delete();
-    cursor.continue();
-  };
-
+  const transaction = db.transaction([STORES.templates, STORES.records, STORES.drafts, STORES.settings], "readwrite");
+  const index = transaction.objectStore(STORES.records).index("templateKey");
+  for (const key of templateKeys) {
+    transaction.objectStore(STORES.templates).delete(key);
+    transaction.objectStore(STORES.drafts).delete(key);
+    transaction.objectStore(STORES.settings).delete(`templateEditorDraft:${key}`);
+    const request = index.openCursor(IDBKeyRange.only(key));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      cursor.delete();
+      cursor.continue();
+    };
+  }
   await transactionDone(transaction);
 }
 

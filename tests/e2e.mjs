@@ -126,10 +126,8 @@ await migrationPage.reload({ waitUntil: "networkidle" });
 await migrationPage.getByText("耳部人体数据采集", { exact: true }).waitFor();
 await migrationPage.getByText("由研究人员完成的左耳最小接触厚度、佩戴习惯与主观体验记录。", { exact: true }).waitFor();
 await migrationPage.locator('[data-action="templates"]').click();
-await migrationPage.locator('[data-template-row="ear-anthropometry-survey@1.0"]').waitFor();
-assert(await migrationPage.locator('[data-template-row="ear-anthropometry-survey@1.4"]').count() === 0, "升级不得自动添加新耳厚问卷");
-await migrationPage.locator('[data-template-row="ear-hook-annotation-acceptance@1.0"]').waitFor();
 await migrationPage.locator('[data-template-row="ear-hook-annotation-acceptance@1.1"]').waitFor();
+assert(await migrationPage.locator('[data-template-id="ear-hook-annotation-acceptance"]').count() === 1, "图片标注问卷的历史版本未收在同一条目下");
 assert(await migrationPage.locator('[data-template-row="ear-anthropometry-survey@1.1"]').getByText("1份记录", { exact: false }).isVisible(), "升级后V1.1记录没有保留");
 const preservedQuestionnaire = await migrationPage.evaluate(async () => {
   const db = await new Promise((resolve, reject) => {
@@ -137,14 +135,17 @@ const preservedQuestionnaire = await migrationPage.evaluate(async () => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
-  const template = await new Promise((resolve, reject) => {
-    const request = db.transaction("templates").objectStore("templates").get("ear-anthropometry-survey@1.1");
+  const templates = await new Promise((resolve, reject) => {
+    const request = db.transaction("templates").objectStore("templates").getAll();
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
   db.close();
-  return { title: template.title, fields: template.fields.map((field) => field.id), options: template.fields.find((field) => field.id === "openEarPreference").options };
+  const template = templates.find((entry) => entry.key === "ear-anthropometry-survey@1.1");
+  return { keys: templates.map((entry) => entry.key), title: template.title, fields: template.fields.map((field) => field.id), options: template.fields.find((field) => field.id === "openEarPreference").options };
 });
+assert(preservedQuestionnaire.keys.includes("ear-anthropometry-survey@1.0"), "升级不得移除已有的 V1.0 问卷");
+assert(!preservedQuestionnaire.keys.includes("ear-anthropometry-survey@1.4"), "升级不得自动添加新耳厚问卷");
 assert(preservedQuestionnaire.title === "耳部人体数据采集" && preservedQuestionnaire.fields.includes("sensitivity") && preservedQuestionnaire.fields.includes("painLocations") && !preservedQuestionnaire.options.some((option) => option.id === "noPreference"), "更新不得修改用户已有的V1.1问卷");
 await migrationPage.evaluate(async () => {
   const db = await new Promise((resolve, reject) => {
@@ -334,8 +335,15 @@ await nextTo("年龄");
 assert(await page.locator("[data-field-input]").getAttribute("inputmode") === "numeric", "整数题没有调用数字键盘");
 await page.locator("[data-field-input]").fill("29");
 await nextTo("左耳水平佩戴位置厚度");
+const repeatedSummary = page.locator("[data-repeated-summary]");
+assert(await repeatedSummary.isHidden(), "空白重复测量题不应显示摘要条");
 await page.locator('[data-repeat-input="0"]').fill("5.2345");
 assert(await page.getByText("平均值：5.2345 mm", { exact: true }).isVisible(), "单次测量没有显示正确平均值");
+await page.locator('[data-repeat-input="0"]').fill("5.");
+assert(await repeatedSummary.isHidden(), "仅有无效输入时不应显示摘要条");
+await page.locator('[data-repeat-input="0"]').fill("");
+assert(await repeatedSummary.isHidden(), "清空测量值后应隐藏摘要条");
+await page.locator('[data-repeat-input="0"]').fill("5.2345");
 assert(!(await page.getByText(/最大差值/).count()), "单次测量不应显示最大差值");
 await nextTo("左耳倾斜佩戴位置厚度");
 await page.locator('[data-repeat-input="0"]').fill("6.12345");

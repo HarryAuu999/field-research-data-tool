@@ -1,8 +1,8 @@
-import { SUPPORTED_FIELD_TYPES } from "./questionnaire-editor.js?v=1.4.16";
-import { DESCRIPTIVE_STATISTICS } from "./statistics.js?v=1.4.16";
-import { angleDistribution, validateImageAngleField } from "./image-angle.js?v=1.4.16";
+import { SUPPORTED_FIELD_TYPES } from "./questionnaire-editor.js?v=1.4.17";
+import { DESCRIPTIVE_STATISTICS } from "./statistics.js?v=1.4.17";
+import { angleDistribution, validateImageAngleField } from "./image-angle.js?v=1.4.17";
 
-const ANALYSIS_TYPES = new Set(["distribution", "descriptiveDistribution", "imageRangeHeatmap", "categoricalFrequency", "angleDistribution", "pairedTTest"]);
+const ANALYSIS_TYPES = new Set(["distribution", "descriptiveDistribution", "imageRangeHeatmap", "categoricalFrequency", "angleDistribution", "pairedTTest", "timedTaskSummary", "scoreSummary"]);
 const ANALYSIS_THEMES = new Set(["blue", "orange"]);
 
 function deepClone(value) {
@@ -50,6 +50,22 @@ function validateAnalysisConfig(config, fields) {
       if (!field || field.type !== "imageAngle" || seen.has(item.id)) throw new Error(`角度分布字段无效或重复：${item?.id || "未命名"}`);
       if (item.label !== undefined && (typeof item.label !== "string" || !item.label.trim())) throw new Error(`角度分布字段 ${item.id} 的标题无效`);
       angleDistribution(field, [], config.binWidth);
+      seen.add(item.id);
+    }
+    return;
+  }
+  if (config.type === "timedTaskSummary" || config.type === "scoreSummary") {
+    const isScore = config.type === "scoreSummary";
+    const label = isScore ? "评分汇总" : "计时任务汇总";
+    const validTypes = isScore ? ["rating", "number"] : ["timedTask"];
+    if (Object.keys(config).some((key) => !["type", "fields"].includes(key))) throw new Error(`${label}只接受 type 和 fields`);
+    if (!Array.isArray(config.fields) || !config.fields.length) throw new Error(`${label}至少需要一道${isScore ? "评分或数字题" : "计时任务"}`);
+    const seen = new Set();
+    for (const item of config.fields) {
+      const field = fields.find((candidate) => candidate.id === item?.id);
+      if (!validTypes.includes(field?.type) || seen.has(item.id)) throw new Error(`${label}的字段无效或重复：${item?.id || "未命名"}`);
+      if (Object.keys(item).some((key) => !["id", "label"].includes(key))) throw new Error(`${label}的题目配置只接受 id 和 label`);
+      if (item.label !== undefined && (typeof item.label !== "string" || !item.label.trim())) throw new Error(`${label}的题目标题无效`);
       seen.add(item.id);
     }
     return;
@@ -154,6 +170,18 @@ export function validateTemplate(input, { importedAt = new Date().toISOString() 
     }
 
     if (field.type === "imageAngle") validateImageAngleField(field);
+
+    if (field.type === "timedTask") {
+      if (field.page !== undefined) throw new Error(`计时任务 ${field.label} 必须独占一页`);
+      if (field.stage !== undefined && (typeof field.stage !== "string" || !field.stage.trim())) {
+        throw new Error(`计时任务 ${field.label} 的阶段必须是非空文字`);
+      }
+      if (field.eventLabels !== undefined && (
+        !Array.isArray(field.eventLabels)
+        || field.eventLabels.some((label) => typeof label !== "string" || !label.trim() || /[\r\n]/.test(label))
+        || new Set(field.eventLabels.map((label) => label.trim())).size !== field.eventLabels.length
+      )) throw new Error(`计时任务 ${field.label} 的快捷记录必须是不重复的单行文字`);
+    }
 
     if (field.type === "imageRange") {
       if (field.questionNumber !== undefined && (!Number.isInteger(field.questionNumber) || field.questionNumber < 1)) {

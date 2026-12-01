@@ -15,11 +15,11 @@ import {
   putDraft,
   putRecord,
   putTemplate,
-  replaceEmptyTemplateVersion,
+  saveEditedQuestionnaire,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.4.16";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.4.16";
+} from "./db.js?v=1.4.17";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.4.17";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -27,16 +27,16 @@ import {
   fieldTypeName,
   makeQuestion,
   newOptionId,
-  nextQuestionnaireVersion,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.4.16";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.4.16";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.4.16";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.4.16";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.4.16";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.4.16";
-import { normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.4.16";
+} from "./questionnaire-editor.js?v=1.4.17";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.4.17";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.4.17";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.4.17";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.4.17";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.4.17";
+import { normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.4.17";
+import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.4.17";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -48,10 +48,11 @@ import {
   numericValue,
   quantile,
   ratingValue,
+  scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.4.16";
+} from "./statistics.js?v=1.4.17";
 
-const APP_VERSION = "1.4.16";
+const APP_VERSION = "1.4.17";
 const UPDATE_CHECK_TIMEOUT_MS = 8000;
 const IMAGE_RANGE_BRUSH_SETTING = "imageRangeBrushSize";
 const BACKUP_FORMAT = "research-notebook-backup";
@@ -103,6 +104,7 @@ const state = {
   questionTypePickerMode: null,
   editorReorderCleanup: null,
   formIndex: 0,
+  timedTask: null,
   templateCounts: {},
   waitingWorker: null,
   serviceWorkerRegistration: null,
@@ -205,7 +207,19 @@ function analysisConfig(template) {
 
 function analysisConfigs(template) {
   if (!template) return [];
-  if (Array.isArray(template.analyses) && template.analyses.length) return template.analyses;
+  if (Array.isArray(template.analyses) && template.analyses.length) {
+    // The original shipped demo only configured its timing analyses. Its saved
+    // templates and responses stay in place when displaying the missing scores.
+    if (template.key === "headphone-usability-timer-demo@1.0"
+      && template.analyses.length === 1 && template.analyses[0].type === "timedTaskSummary") {
+      const scoreIds = ["memorability", "convenience", "feedback", "satisfaction"];
+      const fields = scoreIds.filter((id) => template.fields.some((field) => field.id === id && field.type === "rating"));
+      if (fields.length === scoreIds.length) {
+        return [...template.analyses, { type: "scoreSummary", fields: fields.map((id) => ({ id })) }];
+      }
+    }
+    return template.analyses;
+  }
   const legacy = analysisConfig(template);
   return legacy ? [legacy] : [];
 }
@@ -238,6 +252,19 @@ async function seedDefaultTemplate() {
   await setSetting("builtInTemplateSeedRevision", completedSeedRevision);
 }
 
+function questionnaireKeys(template) {
+  return [...new Set([template.key, ...state.templates.filter(({ id }) => id === template.id).map(({ key }) => key)])];
+}
+
+async function questionnaireRecords(template) {
+  const lists = await Promise.all(questionnaireKeys(template).map(getRecords));
+  return lists.flat().sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+async function questionnaireDrafts(template) {
+  return (await Promise.all(questionnaireKeys(template).map(getDraft))).filter(Boolean);
+}
+
 async function refreshContext() {
   state.templates = await getTemplates();
   let currentKey = await getSetting("currentTemplateKey", null);
@@ -251,10 +278,9 @@ async function refreshContext() {
 
   state.currentTemplate = current || null;
   if (state.currentTemplate) {
-    [state.records, state.draft] = await Promise.all([
-      getRecords(state.currentTemplate.key),
-      getDraft(state.currentTemplate.key)
-    ]);
+    const [records, drafts] = await Promise.all([questionnaireRecords(current), questionnaireDrafts(current)]);
+    state.records = records;
+    state.draft = drafts[0] || null;
   } else {
     state.records = [];
     state.draft = null;
@@ -322,6 +348,8 @@ function render() {
 }
 
 function renderNow() {
+  state.timedTask?.cleanup();
+  state.timedTask = null;
   document.documentElement.classList.remove("annotation-page");
   state.analysisResizeObserver?.disconnect();
   state.analysisResizeObserver = null;
@@ -388,9 +416,13 @@ function renderHome() {
        </div>`
     : `<button class="primary-button" type="button" data-action="start-form">开始填写</button>`;
 
-  const heroDetail = state.draft
-    ? `<span class="hero-version hero-description">${escapeHtml(state.currentTemplate.description || "暂无背景信息")}</span><span class="hero-draft-detail">上次编辑：${escapeHtml(formatDateTime(state.draft.updatedAt))} · 已填写至第 ${Number(state.draft.currentIndex || 0) + 1} 项</span>`
-    : `<span class="hero-version hero-description">${escapeHtml(state.currentTemplate.description || "暂无背景信息")}</span>`;
+  const description = String(state.currentTemplate.description ?? "").trim();
+  const heroDescription = description
+    ? `<span class="hero-version hero-description">${escapeHtml(description)}</span>`
+    : "";
+  const heroDraftDetail = state.draft
+    ? `<span class="hero-draft-detail">上次编辑：${escapeHtml(formatDateTime(state.draft.updatedAt))} · 已填写至第 ${Number(state.draft.currentIndex || 0) + 1} 项</span>`
+    : "";
   const currentAnalysis = analysisConfigs(state.currentTemplate).length > 0;
 
   app.innerHTML = `
@@ -406,7 +438,8 @@ function renderHome() {
             <button class="hero ${state.draft ? "has-draft" : ""}" type="button" data-action="templates">
               <span class="hero-heading"><span class="hero-title">${escapeHtml(state.currentTemplate.title)}</span><img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></span>
               ${state.draft ? '<span class="draft-label"><span class="draft-dot"></span>未完成草稿</span>' : ""}
-              ${heroDetail}
+              ${heroDescription}
+              ${heroDraftDetail}
             </button>
             <div class="home-list">
               <button class="count-link" type="button" data-action="records">
@@ -433,12 +466,30 @@ function renderHome() {
   if (state.deferredUpdate) queueMicrotask(() => showUpdate(state.deferredUpdate.worker, { info: state.deferredUpdate.info }));
 }
 
+function newestTemplateFirst(a, b) {
+  return String(b.importedAt || "").localeCompare(String(a.importedAt || ""))
+    || b.version.localeCompare(a.version, "zh-CN", { numeric: true });
+}
+
+function questionnaireGroups() {
+  const groups = new Map();
+  for (const template of state.templates) {
+    if (!groups.has(template.id)) groups.set(template.id, []);
+    groups.get(template.id).push(template);
+  }
+  return [...groups.values()].map((versions) => {
+    versions.sort(newestTemplateFirst);
+    const template = versions.find(({ key }) => key === state.currentTemplate?.key) || versions[0];
+    return { template, versions };
+  }).sort((a, b) => a.template.title.localeCompare(b.template.title, "zh-CN", { numeric: true }));
+}
+
 function renderTemplates() {
-  const items = state.templates.map((template) => {
+  const items = questionnaireGroups().map(({ template, versions }) => {
     const isCurrent = template.key === state.currentTemplate?.key;
-    const count = state.templateCounts[template.key] ?? 0;
+    const count = versions.reduce((total, version) => total + (state.templateCounts[version.key] ?? 0), 0);
     return `
-      <div class="swipe-row${isCurrent ? " is-current" : ""}" data-template-row="${escapeHtml(template.key)}">
+      <div class="swipe-row${isCurrent ? " is-current" : ""}" data-template-row="${escapeHtml(template.key)}" data-template-id="${escapeHtml(template.id)}">
         <div class="swipe-actions" aria-label="问卷操作">
           <button class="swipe-action swipe-copy" type="button" data-action="duplicate-template" data-key="${escapeHtml(template.key)}" aria-label="复制${escapeHtml(template.title)} V${escapeHtml(template.version)}"><img src="${ICON_COPY}" alt="" width="20" height="20" /></button>
           <button class="swipe-action swipe-delete" type="button" data-action="delete-template" data-key="${escapeHtml(template.key)}" aria-label="删除${escapeHtml(template.title)} V${escapeHtml(template.version)}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button>
@@ -462,7 +513,6 @@ function renderTemplates() {
       </div>
       <footer class="template-footer">
         <button class="secondary-button" type="button" data-action="import-template">导入问卷 JSON</button>
-        <p>不同版本独立保存，导入不会覆盖已有数据</p>
       </footer>
     </section>`;
   bindSwipeRows();
@@ -483,7 +533,7 @@ function renderTemplateOverview() {
   const editing = state.editorSourceKey === sourceTemplate.key && state.editorTemplate;
   const template = editing ? state.editorTemplate : sourceTemplate;
   const isCurrent = sourceTemplate.key === state.currentTemplate?.key;
-  const count = state.templateCounts[sourceTemplate.key] ?? 0;
+  const count = questionnaireKeys(sourceTemplate).reduce((total, key) => total + (state.templateCounts[key] ?? 0), 0);
   const config = analysisConfigs(template).length > 0;
   let questionNumber = 0;
   const questions = template.fields.map((field, fieldIndex) => {
@@ -587,8 +637,8 @@ function clearTemplateEditorState() {
 async function beginTemplateEditor(key, destination = "templateOverview", questionIndex = null) {
   const template = await getTemplate(key);
   if (!template) return;
-  const formDraft = await getDraft(key);
-  if (formDraft) {
+  const formDrafts = await questionnaireDrafts(template);
+  if (formDrafts.length) {
     showToast("这份问卷还有未完成草稿，请先完成或废弃草稿");
     return;
   }
@@ -659,6 +709,11 @@ function ratingLabelsHtml(field) {
 }
 
 function questionSpecificEditorHtml(field) {
+  if (field.type === "timedTask") {
+    return `
+      <label class="editor-field"><span>阶段（选填）</span><input type="text" data-task-stage value="${escapeHtml(field.stage || "")}" placeholder="例如直觉操作" /></label>
+      <label class="editor-field"><span>快捷记录（选填，每行一项）</span><textarea rows="3" data-task-event-labels placeholder="例如误触">${escapeHtml(field.eventLabels?.join("\n") || "")}</textarea></label>`;
+  }
   if (["shortText", "longText"].includes(field.type)) {
     return `
       <label class="editor-field"><span>输入提示</span><input type="text" data-field-placeholder value="${escapeHtml(field.placeholder || "")}" /></label>
@@ -763,6 +818,14 @@ function captureQuestionEditor() {
   if (app.querySelector("[data-field-placeholder]")) field.placeholder = value("[data-field-placeholder]");
   if (app.querySelector("[data-field-unit]")) field.unit = value("[data-field-unit]");
   if (field.type === "shortText") field.allowAnonymous = checked("[data-field-anonymous]");
+  if (field.type === "timedTask") {
+    const stage = value("[data-task-stage]").trim();
+    const eventLabels = value("[data-task-event-labels]").split(/\r?\n/).map((label) => label.trim()).filter(Boolean);
+    if (stage) field.stage = stage;
+    else delete field.stage;
+    if (eventLabels.length) field.eventLabels = eventLabels;
+    else delete field.eventLabels;
+  }
   if (field.type === "number") field.integer = checked("[data-field-integer]");
   if (field.type === "repeatedNumber") {
     field.repeatCount = Number(value("[data-field-repeat-count]"));
@@ -839,37 +902,18 @@ async function saveTemplateEditor() {
   if (!state.editorTemplate || !state.editorSourceKey) return;
   const source = await getTemplate(state.editorSourceKey);
   if (!source) throw new Error("原问卷已经不存在");
-  const formDraft = await getDraft(source.key);
-  if (formDraft) throw new Error("问卷出现了未完成草稿，请先处理草稿后再保存修改");
-  const existing = await getTemplates();
-  let version = nextQuestionnaireVersion(source.version);
-  const usedKeys = new Set(existing.map((template) => template.key));
-  while (usedKeys.has(`${source.id}@${version}`)) version = nextQuestionnaireVersion(version);
   const candidate = validateTemplate({
     ...deepClone(state.editorTemplate),
     id: source.id,
-    version,
+    version: source.version,
     importedAt: nowIso()
   });
-  const records = await getRecords(source.key);
-  if (!records.length) {
-    try {
-      await replaceEmptyTemplateVersion(source.key, candidate);
-    } catch (error) {
-      if (!String(error?.message || "").includes("编辑期间新增")) throw error;
-      await putTemplate(candidate);
-      await setSetting("currentTemplateKey", candidate.key);
-    }
-  } else {
-    await putTemplate(candidate);
-    await setSetting("currentTemplateKey", candidate.key);
-  }
-  await deleteSetting(editorDraftSettingKey(source.key));
+  await saveEditedQuestionnaire(candidate, editorDraftSettingKey(source.key));
   clearTemplateEditorState();
   await refreshContext();
   await loadTemplateCounts();
   await openTemplateOverview(candidate.key);
-  showToast(`问卷已保存为 V${candidate.version}，并设为当前问卷`, 2600, "aboveOverviewFooter");
+  showToast("问卷已保存", 2600, "aboveOverviewFooter");
 }
 
 async function saveTemplateEditorCopy() {
@@ -1064,7 +1108,7 @@ async function deleteOverviewQuestion(key, index) {
   }
   const confirmed = await showConfirm({
     title: "删除该问题？",
-    message: `“${field.label}”将不会出现在修改后的问卷中。已有记录所属的旧版本不会改变。`,
+    message: `保存问卷后，记录详情与 Excel 将按更新后的题目展示。完整备份会保留“${field.label}”的原答案。`,
     confirmLabel: "删除问题"
   });
   if (!confirmed) return;
@@ -1091,7 +1135,7 @@ async function deleteEditorQuestion() {
   }
   const confirmed = await showConfirm({
     title: "删除该问题？",
-    message: `“${field.label}”将不会出现在修改后的问卷中。已有记录所属的旧版本不会改变。`,
+    message: `保存问卷后，记录详情与 Excel 将按更新后的题目展示。完整备份会保留“${field.label}”的原答案。`,
     confirmLabel: "删除问题"
   });
   if (!confirmed) return;
@@ -1684,6 +1728,45 @@ function pairedTTestCard(config) {
   </section>`;
 }
 
+function timedTaskSummaryCards(config) {
+  return config.fields.map((item) => {
+    const field = state.currentTemplate.fields.find((candidate) => candidate.id === item.id);
+    const answers = state.records.map((record) => record.answers?.[field.id]);
+    const valid = answers.filter((answer) => !answer?.interrupted && timedTaskDuration(answer) !== null && timedTaskResultLabel(answer));
+    const times = valid.filter((answer) => answer.result === "success").map((answer) => answer.durationMs).sort((a, b) => a - b);
+    const rate = valid.length ? `${Number((times.length / valid.length * 100).toFixed(1))}%` : "—";
+    const median = times.length ? `${Number((quantile(times, 50) / 1000).toFixed(2))} 秒` : "—";
+    const title = item.label || [field.stage, field.label].filter(Boolean).join(" · ");
+    return `<section class="analysis-chart-card" data-task-summary>
+      <h3>${escapeHtml(title)}</h3>
+      <div class="analysis-primary-stats">
+        <div class="analysis-stat"><span>成功率</span><strong>${rate}</strong></div>
+        <div class="analysis-stat"><span>成功用时中位数</span><strong>${median}</strong></div>
+      </div>
+      <p class="analysis-help">成功 ${times.length} / 有效任务记录 ${valid.length}${valid.length < answers.length ? ` · 缺失或不完整 ${answers.length - valid.length} 条` : ""}</p>
+    </section>`;
+  }).join("");
+}
+
+function scoreSummaryCard(config) {
+  const format = (value) => Number.isFinite(value) ? String(Number(value.toFixed(2))) : "—";
+  const rows = config.fields.map((item) => {
+    const field = state.currentTemplate.fields.find(({ id }) => id === item.id);
+    const { count, mean, median } = scoreSummary(field, state.records);
+    return `<tr>
+      <th scope="row">${escapeHtml(item.label || field.label)}</th>
+      <td>${format(mean)}</td><td>${format(median)}</td><td>${count}</td>
+    </tr>`;
+  }).join("");
+  return `<section class="analysis-chart-card" data-score-summary>
+    <table class="score-summary-table" aria-label="评分汇总">
+      <thead><tr><th scope="col">项目</th><th scope="col">平均分</th><th scope="col">中位数</th><th scope="col">有效人数</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <p class="analysis-help">每项按有效分数单独计算，空白、无法判断和无效分数不计入。</p>
+  </section>`;
+}
+
 function renderCombinedAnalysis(configs) {
   const help = configs.some((config) => config.type === "pairedTTest")
     ? "结果基于当前有效样本。配对检验使用同一份记录内的两次作答。"
@@ -1693,11 +1776,15 @@ function renderCombinedAnalysis(configs) {
       : config.type === "categoricalFrequency" ? "评分与选项分布"
       : config.type === "angleDistribution" ? "角度分布"
       : config.type === "pairedTTest" ? "配对 t 检验"
+      : config.type === "timedTaskSummary" ? "计时任务汇总"
+      : config.type === "scoreSummary" ? "评分汇总"
       : "数值统计与分布";
     const cards = config.type === "imageRangeHeatmap" ? imageRangeAnalysisCard(config)
       : config.type === "categoricalFrequency" ? categoricalAnalysisCards(config)
       : config.type === "angleDistribution" ? imageAngleAnalysisCards(config)
       : config.type === "pairedTTest" ? pairedTTestCard(config)
+      : config.type === "timedTaskSummary" ? timedTaskSummaryCards(config)
+      : config.type === "scoreSummary" ? scoreSummaryCard(config)
       : distributionAnalysisCards(config, index);
     return `
       <section class="analysis-module" data-analysis-module-section="${index}">
@@ -1732,7 +1819,7 @@ function renderAnalysis() {
     showToast("当前问卷没有配置简易分析");
     return;
   }
-  if (configs.length > 1 || ["categoricalFrequency", "angleDistribution", "pairedTTest"].includes(configs[0].type)) {
+  if (configs.length > 1 || ["categoricalFrequency", "angleDistribution", "pairedTTest", "timedTaskSummary", "scoreSummary"].includes(configs[0].type)) {
     renderCombinedAnalysis(configs);
     return;
   }
@@ -1972,14 +2059,67 @@ function bindImageRange(field, fieldIndex) {
   });
 }
 
+function requirementChipHtml(required) {
+  return `<span class="requirement-chip${required ? " is-required" : ""}">${required ? "必填" : "选填"}</span>`;
+}
+
+function renderTimedTask(field, fieldIndex) {
+  return `<section class="form-page-question timed-task" data-question-index="${fieldIndex}" aria-labelledby="task-prompt-${fieldIndex}">
+    <header class="timed-task-intro">
+      <div class="question-meta">
+        <span class="question-number">Q${escapeHtml(field.questionNumber || fieldIndex + 1)}.</span>
+        ${requirementChipHtml(field.required)}
+      </div>
+      <h2 class="timed-task-prompt" id="task-prompt-${fieldIndex}">请让用户执行任务，计时，并判断结果</h2>
+    </header>
+    <section aria-label="任务">
+      <div class="timed-task-label">任务</div>
+      <div class="timed-task-card">
+        <div class="timed-task-heading">
+          <h3 class="question-title">${escapeHtml(field.label)}</h3>
+          ${field.stage ? `<span class="timed-task-stage" data-task-stage="${escapeHtml(field.stage.trim())}">${escapeHtml(field.stage)}</span>` : ""}
+        </div>
+        ${field.description ? `<p class="timed-task-description">${escapeHtml(field.description)}</p>` : ""}
+        ${field.image?.src ? `<img class="question-image" src="${escapeHtml(field.image.src)}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
+      </div>
+    </section>
+    <section aria-label="计时器">
+      <div class="timed-task-heading timed-task-timer-heading">
+        <span>计时器</span>
+        <span class="timed-task-status" role="status" data-task-status hidden></span>
+      </div>
+      <div class="timed-task-card">
+        <div class="timed-task-clock" role="timer" aria-label="任务用时" data-task-clock>00:00<small>.00</small></div>
+        <div class="timed-task-buttons">
+          <button class="primary-button" type="button" data-task-toggle>启动</button>
+          <button class="secondary-button" type="button" data-task-reset>复位</button>
+        </div>
+      </div>
+    </section>
+    <fieldset class="timed-task-results">
+      <legend>操作结果</legend>
+      <div class="timed-task-buttons">
+        <label><input type="radio" name="task-result-${fieldIndex}" value="success" data-task-result />成功</label>
+        <label><input type="radio" name="task-result-${fieldIndex}" value="failure" data-task-result />失败</label>
+      </div>
+    </fieldset>
+    <div class="timed-task-notes">
+      <label for="task-notes-${fieldIndex}">特殊记录${requirementChipHtml(false)}</label>
+      ${field.eventLabels?.length ? `<div class="timed-task-events">${field.eventLabels.map((label) => `<button class="secondary-button" type="button" data-task-event="${escapeHtml(label.trim())}"><span aria-hidden="true"></span>${escapeHtml(label.trim())}</button>`).join("")}</div>` : ""}
+      <textarea class="textarea-input" id="task-notes-${fieldIndex}" data-task-notes placeholder="记录操作中的特殊行为…"></textarea>
+    </div>
+    <div class="validation-message" data-validation-for="${fieldIndex}"></div>
+  </section>`;
+}
+
 function renderFormQuestion({ field, fieldIndex }) {
+  if (field.type === "timedTask") return renderTimedTask(field, fieldIndex);
   if (field.type === "section") {
     return `<section class="form-page-section" data-question-index="${fieldIndex}"><h2 class="question-title">${escapeHtml(field.label)}</h2>${field.description ? `<p class="question-description">${escapeHtml(field.description)}</p>` : ""}</section>`;
   }
   const answer = getFieldAnswer(field);
-  const requirementLabel = field.required ? "必填" : "可跳过";
   return `<section class="form-page-question" data-question-index="${fieldIndex}">
-    <div class="question-meta"><span class="question-number">Q${field.questionNumber || fieldIndex + 1}.</span><span class="requirement-chip ${field.required ? "is-required" : ""}">${requirementLabel}</span></div>
+    <div class="question-meta"><span class="question-number">Q${field.questionNumber || fieldIndex + 1}.</span>${requirementChipHtml(field.required)}</div>
     <h2 class="question-title">${escapeHtml(field.label)}</h2>
     ${field.description ? `<p class="question-description">${escapeHtml(field.description)}</p>` : ""}
     ${field.image?.src && !["imageRange", "imageAngle"].includes(field.type) ? `<img class="question-image" src="${escapeHtml(field.image.src)}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
@@ -2003,6 +2143,7 @@ function renderForm() {
   const isLast = pageIndex === pages.length - 1;
   const usesGroupedPages = pages.some((item) => item.items.length > 1);
   const annotationItem = page.items.length === 1 && ["imageRange", "imageAngle"].includes(page.items[0].field.type) ? page.items[0] : null;
+  const taskItem = page.items.find(({ field }) => field.type === "timedTask");
   document.documentElement.classList.toggle("annotation-page", Boolean(annotationItem));
 
   app.innerHTML = `
@@ -2015,7 +2156,7 @@ function renderForm() {
       <div class="progress-block">
         <div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div>
       </div>
-      <article class="question-card ${page.items.length > 1 ? "multi-question-page" : ""}">
+      <article class="question-card ${taskItem ? "timed-task-page" : ""} ${page.items.length > 1 ? "multi-question-page" : ""}">
         ${page.items.map(renderFormQuestion).join("")}
       </article>
       <div class="form-navigation">
@@ -2029,6 +2170,23 @@ function renderForm() {
     bindImageAngle(app, field, (value) => {
       state.draft.answers[field.id] = value;
       persistDraft().catch(console.error);
+    });
+  }
+  if (taskItem) {
+    const { field } = taskItem;
+    state.timedTask = bindTimedTask(app.querySelector(".timed-task"), getFieldAnswer(field), {
+      save(answer) {
+        state.draft.answers[field.id] = answer;
+        persistDraft().catch((error) => {
+          console.error(error);
+          showToast("无法保存计时草稿");
+        });
+      },
+      confirmReset: () => showConfirm({
+        title: "复位计时？",
+        message: "本次用时和操作结果将清除，特殊记录会保留。",
+        confirmLabel: "复位"
+      })
     });
   }
 }
@@ -2080,8 +2238,17 @@ async function startNewForm() {
 async function persistDraft() {
   if (!state.draft) return;
   state.draft.currentIndex = state.formIndex;
+  state.draft.currentFieldId = state.currentTemplate.fields[state.formIndex]?.id || null;
   state.draft.updatedAt = nowIso();
   if (state.draft.mode !== "edit") await putDraft(state.draft);
+}
+
+function savedDraftQuestionIndex() {
+  const draft = state.draft;
+  const previous = state.templates.find(({ key }) => key === draft.templateKey);
+  const fieldId = draft.currentFieldId || previous?.fields[draft.currentIndex]?.id;
+  const index = state.currentTemplate.fields.findIndex(({ id }) => id === fieldId);
+  return index >= 0 ? index : draft.currentIndex || 0;
 }
 
 async function saveEditedRecord({ validateAll = false } = {}) {
@@ -2162,6 +2329,7 @@ function captureCurrentField() {
 function fieldValidation(field, answer) {
   if (field.type === "section") return "";
   if (field.type === "imageAngle") return imageAngleValidation(field, answer);
+  if (field.type === "timedTask") return timedTaskValidation(field, answer);
   const isBlankString = (value) => typeof value !== "string" || !value.trim();
   if (field.type === "imageRange" && field.required && imageRangeStrokes(answer).length === 0) return `请标注“${field.label}”`;
 
@@ -2283,7 +2451,7 @@ async function completeRecord() {
     answers: deepClone(state.draft.answers),
     createdAt: timestamp,
     updatedAt: timestamp
-  });
+  }, state.draft.templateKey);
   showToast("记录已保存");
 
   state.draft = null;
@@ -2298,6 +2466,10 @@ function makeRecordNumber(id) {
 }
 
 function formatAnswer(field, answer, options = {}) {
+  if (field.type === "timedTask") {
+    const duration = timedTaskDuration(answer);
+    return [duration === null ? "" : formatTaskClock(duration), timedTaskResultLabel(answer), answer?.notes].filter(Boolean).join(" · ");
+  }
   if (answer === null || answer === undefined || answer === "") return "";
   if (field.type === "imageAngle") return isImageAngleValue(field, answer) ? `${answer}${options.forExport ? "" : "°"}` : "";
   if (field.type === "imageRange") return imageRangeStrokes(answer).length ? `已标注（${imageRangeStrokes(answer).length}笔）` : "";
@@ -2354,6 +2526,17 @@ function numericExportValue(answer) {
 }
 
 function exportColumns(field) {
+  if (field.type === "timedTask") {
+    const title = [field.stage, field.label].filter(Boolean).join(" · ");
+    return [
+      { header: `${title}－用时（秒）`, value: (answer) => {
+        const duration = timedTaskDuration(answer);
+        return duration === null ? "" : duration / 1000;
+      } },
+      { header: `${title}－操作结果`, value: timedTaskResultLabel },
+      { header: `${title}－特殊记录`, value: (answer) => answer?.notes || "" }
+    ];
+  }
   if (field.type === "imageAngle") return [{ header: exportHeader(field), value: (answer) => isImageAngleValue(field, answer) ? answer : "" }];
   if (field.type === "number") return [{ header: exportHeader(field), value: numericExportValue }];
   if (field.type === "rating") {
@@ -2561,7 +2744,7 @@ async function openTemplateOverview(key) {
   const template = await getTemplate(key);
   if (!template) return;
   state.selectedTemplate = template;
-  state.selectedTemplateDraft = await getDraft(key);
+  state.selectedTemplateDraft = (await questionnaireDrafts(template))[0] || null;
   if (!state.selectedTemplateDraft) {
     await beginTemplateEditor(key, "templateOverview");
     return;
@@ -2574,19 +2757,18 @@ async function openTemplateOverview(key) {
 async function removeTemplate(key) {
   const template = await getTemplate(key);
   if (!template) return;
-  const records = await getRecords(key);
-  const draft = await getDraft(key);
+  const [records, drafts] = await Promise.all([questionnaireRecords(template), questionnaireDrafts(template)]);
   const confirmed = await showConfirm({
     title: "删除问卷？",
-    message: `将永久删除“${template.title} V${template.version}”及其 ${records.length} 条已保存记录${draft ? "和1份草稿" : ""}。此操作不可撤销，请先确认已经导出需要的数据。`,
+    message: `将永久删除“${template.title}”及其 ${records.length} 条已保存记录${drafts.length ? `和 ${drafts.length} 份草稿` : ""}。此操作不可撤销，请先确认已经导出需要的数据。`,
     confirmLabel: "删除问卷"
   });
   if (!confirmed) return;
 
-  await deleteSetting(editorDraftSettingKey(key));
-  await deleteTemplateCascade(key);
+  const keys = questionnaireKeys(template);
+  await deleteTemplateCascade(keys);
   const remaining = await getTemplates();
-  if (state.currentTemplate?.key === key) await setSetting("currentTemplateKey", remaining[0]?.key || null);
+  if (keys.includes(state.currentTemplate?.key)) await setSetting("currentTemplateKey", remaining[0]?.key || null);
   await refreshContext();
   await loadTemplateCounts();
   state.selectedTemplate = null;
@@ -2728,6 +2910,10 @@ function bindSwipeRows() {
 }
 
 async function handleAction(action, element) {
+  if (state.timedTask?.isRunning() && ["previous-question", "next-question", "leave-form"].includes(action)) {
+    showValidation("请先结束计时，再离开本题。");
+    return;
+  }
   switch (action) {
     case "home":
       await refreshContext(); state.view = "home"; render(); break;
@@ -2763,10 +2949,12 @@ async function handleAction(action, element) {
     case "delete-template": await removeTemplate(element.dataset.key); break;
     case "start-form": await startNewForm(); break;
     case "continue-draft":
-      state.formIndex = state.draft?.currentIndex || 0; state.view = "form"; render(); break;
+      if (state.draft) { state.formIndex = savedDraftQuestionIndex(); state.view = "form"; render(); }
+      break;
     case "discard-draft":
       if (await showConfirm({ title: "废弃草稿？", message: "当前草稿数据将被永久删除，此操作不可撤销。", confirmLabel: "废弃草稿" })) {
-        await deleteDraft(state.currentTemplate.key); await refreshContext(); render(); showToast("草稿已废弃");
+        if (state.draft) await deleteDraft(state.draft.templateKey);
+        await refreshContext(); render(); showToast("草稿已废弃");
       }
       break;
     case "leave-form":
@@ -2882,7 +3070,7 @@ app.addEventListener("click", async (event) => {
 });
 
 app.addEventListener("input", (event) => {
-  if (event.target.matches("[data-annotation-brush], [data-angle-slider]")) return;
+  if (event.target.matches("[data-annotation-brush], [data-angle-slider], [data-task-result], [data-task-notes]")) return;
   if (state.view === "templateMetaEditor") {
     captureTemplateMetaEditor();
     persistTemplateEditorDraft().catch(console.error);
