@@ -1,12 +1,12 @@
-const APP_VERSION = "1.4.17";
-const UPDATE_SUMMARY = "新增可用性测试计时和评分汇总，编辑保存时保留同一问卷的已有样本。";
+const APP_VERSION = "1.5";
+const UPDATE_SUMMARY = "支持可用性任务计时、成功率和评分汇总。问卷可在列表中切换，点击信息图标查看与编辑。";
 const CACHE_NAME = `research-notebook-${APP_VERSION}`;
 const SCOPE = new URL(self.registration.scope);
 const APP_ENTRY = new URL("index.html", SCOPE);
 const APP_ASSETS = [
   "./index.html",
-  "./styles.css?v=1.4.17",
-  "./manifest.webmanifest?v=1.4.17",
+  "./styles.css?v=1.5",
+  "./manifest.webmanifest?v=1.5",
   "./assets/App-icon2.svg",
   "./assets/icon-180.png",
   "./assets/icon-192.png",
@@ -22,18 +22,18 @@ const APP_ASSETS = [
   "./assets/trash.svg",
   "./assets/copy.svg",
   "./assets/plus.svg",
-  "./js/app.js?v=1.4.17",
-  "./js/db.js?v=1.4.17",
-  "./js/default-template.js?v=1.4.17",
-  "./js/questionnaire-editor.js?v=1.4.17",
-  "./js/questionnaire-schema.js?v=1.4.17",
-  "./js/question-reorder.js?v=1.4.17",
-  "./js/statistics.js?v=1.4.17",
-  "./js/image-range.js?v=1.4.17",
-  "./js/image-range-heatmap.js?v=1.4.17",
-  "./js/image-angle.js?v=1.4.17",
-  "./js/timed-task.js?v=1.4.17",
-  "./js/xlsx-export.js?v=1.4.17"
+  "./js/app.js?v=1.5",
+  "./js/db.js?v=1.5",
+  "./js/default-template.js?v=1.5",
+  "./js/questionnaire-editor.js?v=1.5",
+  "./js/questionnaire-schema.js?v=1.5",
+  "./js/question-reorder.js?v=1.5",
+  "./js/statistics.js?v=1.5",
+  "./js/image-range.js?v=1.5",
+  "./js/image-range-heatmap.js?v=1.5",
+  "./js/image-angle.js?v=1.5",
+  "./js/timed-task.js?v=1.5",
+  "./js/xlsx-export.js?v=1.5"
 ];
 
 async function precacheApp() {

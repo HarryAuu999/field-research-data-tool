@@ -1,6 +1,6 @@
-import { SUPPORTED_FIELD_TYPES } from "./questionnaire-editor.js?v=1.4.17";
-import { DESCRIPTIVE_STATISTICS } from "./statistics.js?v=1.4.17";
-import { angleDistribution, validateImageAngleField } from "./image-angle.js?v=1.4.17";
+import { SUPPORTED_FIELD_TYPES } from "./questionnaire-editor.js?v=1.5";
+import { DESCRIPTIVE_STATISTICS } from "./statistics.js?v=1.5";
+import { angleDistribution, validateImageAngleField } from "./image-angle.js?v=1.5";
 
 const ANALYSIS_TYPES = new Set(["distribution", "descriptiveDistribution", "imageRangeHeatmap", "categoricalFrequency", "angleDistribution", "pairedTTest", "timedTaskSummary", "scoreSummary"]);
 const ANALYSIS_THEMES = new Set(["blue", "orange"]);

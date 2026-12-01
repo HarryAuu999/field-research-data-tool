@@ -548,7 +548,7 @@ assert(await importedTemplate.getByText("模板导入测试", { exact: false }).
 assert(await importedTemplate.getByText("0份记录", { exact: false }).isVisible(), "导入模板记录数不正确");
 
 await page.locator('[data-action="open-template"][data-key="ear-anthropometry-survey@1.4"]').click();
-await page.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
+await page.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
 assert(await page.getByText("支持简易分析", { exact: true }).isVisible(), "问卷概览没有显示简易分析能力");
 assert(await page.getByRole("button", { name: "选择此问卷", exact: true }).isVisible(), "问卷概览底部缺少选择此问卷按钮");
 await page.waitForTimeout(2700);

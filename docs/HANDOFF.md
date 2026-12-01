@@ -2,6 +2,10 @@
 
 更新日期：2026-12-01。本文是开发交接入口；问卷字段细节以 docs/questionnaire-template.md 和 js/questionnaire-schema.js 为准，协作规则以根目录 AGENTS.md 为准。
 
+## V1.5 可用性测试与问卷管理
+
+可用性测试支持任务计时、操作结果、特殊记录和按任务或阶段的简易分析。问卷管理区分当前问卷与点选项，可在列表中确认切换，或通过信息按钮打开「问卷概览&编辑」。具体交互见[问卷界面设计规则](design-rules.md#问卷管理)。
+
 ## V1.4.17 可用性任务与问卷保存
 
 新增可独立组合的计时任务，包括累计用时、操作结果和特殊记录。简易分析按配置显示任务成功率、成功用时中位数及评分摘要。编辑保存直接更新原问卷，历史样本继续归属同一问卷。字段与分析配置见[问卷规范](questionnaire-template.md)。
@@ -46,7 +50,7 @@ V1.4.8–V1.4.9的UI及更新提示已保留：主页“当前问卷”24px、�
 
 | 对象 | 当前状态 | 证据与限制 |
 | --- | --- | --- |
-| 正式版 | V1.4.17 源码加入可用性任务计时、评分汇总和问卷覆盖保存。 | https://harryauu999.github.io/field-research-data-tool/；源码为本仓库 `main`。独立热力图 HTML 模板在 `tools/heatmap-report-template.html`，AI 用法在 `docs/heatmap-ai-guide.md`，不嵌入简易分析。 |
+| 正式版 | V1.5 支持可用性测试和问卷选择与管理。 | https://harryauu999.github.io/field-research-data-tool/；源码为本仓库 `main`。独立热力图 HTML 模板在 `tools/heatmap-report-template.html`，AI 用法在 `docs/heatmap-ai-guide.md`，不嵌入简易分析。 |
 | Beta 源码 | 独立分支 `codex/aunote-beta-1.4.2`，V1.4.2-beta.5 | https://github.com/HarryAuu999/field-research-data-tool/tree/codex/aunote-beta-1.4.2；正式版仅合入本次所需功能，不用此分支覆盖 `main` 的问卷初始化逻辑。 |
 | Beta 网页 | 独立公开 GitHub Pages | https://harryauu999.github.io/aunote-beta/；发布仓库 https://github.com/HarryAuu999/aunote-beta。源码分支更新后，还需单独更新发布仓库。 |
 

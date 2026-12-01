@@ -18,8 +18,8 @@ import {
   saveEditedQuestionnaire,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.4.17";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.4.17";
+} from "./db.js?v=1.5";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -29,14 +29,14 @@ import {
   newOptionId,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.4.17";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.4.17";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.4.17";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.4.17";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.4.17";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.4.17";
-import { normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.4.17";
-import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.4.17";
+} from "./questionnaire-editor.js?v=1.5";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.5";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.5";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5";
+import { normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5";
+import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -50,9 +50,9 @@ import {
   ratingValue,
   scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.4.17";
+} from "./statistics.js?v=1.5";
 
-const APP_VERSION = "1.4.17";
+const APP_VERSION = "1.5";
 const UPDATE_CHECK_TIMEOUT_MS = 8000;
 const IMAGE_RANGE_BRUSH_SETTING = "imageRangeBrushSize";
 const BACKUP_FORMAT = "research-notebook-backup";
@@ -91,6 +91,7 @@ const state = {
   imageRangeBrushSize: null,
   selectedRecord: null,
   selectedTemplate: null,
+  templateSelectionKey: null,
   selectedTemplateDraft: null,
   editorTemplate: null,
   editorSourceKey: null,
@@ -484,8 +485,24 @@ function questionnaireGroups() {
   }).sort((a, b) => a.template.title.localeCompare(b.template.title, "zh-CN", { numeric: true }));
 }
 
+function highlightTemplate(key) {
+  state.templateSelectionKey = key;
+  app.querySelectorAll("[data-template-row]").forEach((row) => {
+    const selected = row.dataset.templateRow === key;
+    row.classList.toggle("is-selected", selected);
+    row.querySelector(".template-row-choice").setAttribute("aria-pressed", String(selected));
+  });
+  const apply = app.querySelector(".template-footer [data-action='select-template']");
+  apply.dataset.key = key || "";
+  apply.disabled = !key || key === state.currentTemplate?.key;
+}
+
 function renderTemplates() {
-  const items = questionnaireGroups().map(({ template, versions }) => {
+  const groups = questionnaireGroups();
+  const selection = groups.some(({ template }) => template.key === state.templateSelectionKey)
+    ? state.templateSelectionKey
+    : state.currentTemplate?.key || groups[0]?.template.key || null;
+  const items = groups.map(({ template, versions }) => {
     const isCurrent = template.key === state.currentTemplate?.key;
     const count = versions.reduce((total, version) => total + (state.templateCounts[version.key] ?? 0), 0);
     return `
@@ -494,13 +511,22 @@ function renderTemplates() {
           <button class="swipe-action swipe-copy" type="button" data-action="duplicate-template" data-key="${escapeHtml(template.key)}" aria-label="复制${escapeHtml(template.title)} V${escapeHtml(template.version)}"><img src="${ICON_COPY}" alt="" width="20" height="20" /></button>
           <button class="swipe-action swipe-delete" type="button" data-action="delete-template" data-key="${escapeHtml(template.key)}" aria-label="删除${escapeHtml(template.title)} V${escapeHtml(template.version)}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button>
         </div>
-        <button class="swipe-content" type="button" data-action="open-template" data-key="${escapeHtml(template.key)}" ${isCurrent ? 'aria-current="true"' : ""}>
-          <span class="template-copy">
-            <span class="template-name">${escapeHtml(template.title)} <small>V${escapeHtml(template.version)}</small></span>
-            <span class="template-meta">${count}份记录</span>
-          </span>
-          <img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />
-        </button>
+        <div class="swipe-content template-card">
+          <button class="template-row-choice" type="button" data-action="highlight-template" data-key="${escapeHtml(template.key)}" ${isCurrent ? 'aria-current="true"' : ""}>
+            <span class="template-copy">
+              <span class="template-name">${escapeHtml(template.title)} <small>V${escapeHtml(template.version)}</small></span>
+              <span class="template-meta">${count}份记录</span>
+            </span>
+            ${isCurrent ? '<span class="template-current-status">当前</span>' : ""}
+          </button>
+          <button class="template-info-button" type="button" data-action="open-template" data-key="${escapeHtml(template.key)}" aria-label="查看${escapeHtml(template.title)}的问卷详情">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.65"/>
+              <path d="M12 10.75v5.25" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+              <circle cx="12" cy="8" r="1" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
       </div>`;
   }).join("");
 
@@ -512,9 +538,11 @@ function renderTemplates() {
         ${items ? '<p class="swipe-hint">提示：向左滑动问卷条目可复制或删除</p>' : ""}
       </div>
       <footer class="template-footer">
+        <button class="primary-button" type="button" data-action="select-template">选择此问卷</button>
         <button class="secondary-button" type="button" data-action="import-template">导入问卷 JSON</button>
       </footer>
     </section>`;
+  highlightTemplate(selection);
   bindSwipeRows();
 }
 
@@ -538,10 +566,12 @@ function renderTemplateOverview() {
   let questionNumber = 0;
   const questions = template.fields.map((field, fieldIndex) => {
     const action = editing ? "open-editor-question" : "edit-template-question";
+    const editable = editing && EDITABLE_FIELD_TYPES.some((item) => item.value === field.type);
+    const chevron = editable ? `<img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />` : "";
     const rowStart = `<div class="swipe-row overview-question-row" data-swipe-row data-swipe-offset="64" data-action="${action}" data-key="${escapeHtml(sourceTemplate.key)}" data-index="${fieldIndex}" data-editor-field-id="${escapeHtml(field.id)}">
       <div class="swipe-actions" aria-label="问题操作"><button class="swipe-action swipe-delete" type="button" data-action="delete-overview-question" data-key="${escapeHtml(sourceTemplate.key)}" data-index="${fieldIndex}" aria-label="删除${escapeHtml(field.label)}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button></div>`;
     if (field.type === "section") {
-      return `${rowStart}<button class="swipe-content overview-section overview-edit-target" type="button" aria-label="打开${escapeHtml(field.label)}进行编辑，长按可以调整顺序"><h3>${escapeHtml(field.label)}</h3>${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}</button></div>`;
+      return `${rowStart}<button class="swipe-content overview-section overview-edit-target" type="button" aria-label="打开${escapeHtml(field.label)}进行编辑，长按可以调整顺序"><h3 class="overview-question-heading"><span>${escapeHtml(field.label)}</span>${chevron}</h3>${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}</button></div>`;
     }
     questionNumber += 1;
     const options = ["singleChoice", "multiChoice"].includes(field.type)
@@ -549,8 +579,8 @@ function renderTemplateOverview() {
       : "";
     const repeat = field.type === "repeatedNumber" ? ` · 可填写${field.minEntries || 1}至${field.repeatCount}次` : "";
     return `${rowStart}
-      <button class="swipe-content overview-question overview-edit-target" type="button" aria-label="打开${escapeHtml(field.label)}进行编辑${field.required ? "，必填" : ""}，长按可以调整顺序">
-        <div class="overview-question-heading"><span>Q${field.questionNumber || questionNumber}. ${escapeHtml(field.label)}${field.required ? ' <span class="overview-required" aria-hidden="true">*</span>' : ""}</span></div>
+      <button class="swipe-content overview-question overview-edit-target" type="button" aria-label="${editable ? "编辑" : "查看"}${escapeHtml(field.label)}${field.required ? "，必填" : ""}${editing ? "，长按可以调整顺序" : ""}">
+        <div class="overview-question-heading"><span>Q${field.questionNumber || questionNumber}. ${escapeHtml(field.label)}${field.required ? ' <span class="overview-required" aria-hidden="true">*</span>' : ""}</span>${chevron}</div>
         <p class="overview-question-type">${escapeHtml(fieldTypeName(field.type))}${escapeHtml(repeat)}${field.unit ? ` · ${escapeHtml(field.unit)}` : ""}</p>
         ${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}
         ${options}
@@ -570,7 +600,7 @@ function renderTemplateOverview() {
 
   app.innerHTML = `
     <section class="screen template-overview-screen">
-      ${pageHeader("问卷概览", "leave-template-overview")}
+      ${pageHeader("问卷概览&编辑", "leave-template-overview")}
       <div class="page-content template-overview-content">
         <div class="overview-summary">
           <button class="overview-summary-edit overview-edit-target" type="button" data-action="${editing ? "open-editor-meta" : "edit-template-meta"}" data-key="${escapeHtml(sourceTemplate.key)}" aria-label="打开问卷标题和背景信息进行编辑">
@@ -783,7 +813,11 @@ function renderQuestionEditor() {
       <div class="page-content editor-form-content" data-editor-question-form>
         <div class="editor-type-anchor">
           <button class="editor-type-label" type="button" data-action="open-question-type-picker" data-mode="change" ${editable ? "" : "disabled"}>
-            <span>题型</span><strong>${escapeHtml(fieldTypeName(field.type))}<small aria-hidden="true">›</small></strong>
+            <span>题型</span>
+            <strong>
+              <span>${escapeHtml(fieldTypeName(field.type))}</span>
+              <img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />
+            </strong>
           </button>
           ${typePicker}
         </div>
@@ -912,6 +946,7 @@ async function saveTemplateEditor() {
   clearTemplateEditorState();
   await refreshContext();
   await loadTemplateCounts();
+  state.templateSelectionKey = candidate.key;
   await openTemplateOverview(candidate.key);
   showToast("问卷已保存", 2600, "aboveOverviewFooter");
 }
@@ -930,6 +965,7 @@ async function saveTemplateEditorCopy() {
   clearTemplateEditorState();
   await refreshContext();
   await loadTemplateCounts();
+  state.templateSelectionKey = candidate.key;
   await openTemplateOverview(candidate.key);
   showToast("问卷已另存为副本，并设为当前问卷", 2600, "aboveOverviewFooter");
 }
@@ -2696,6 +2732,7 @@ async function importTemplateFile(file) {
   await setSetting("currentTemplateKey", template.key);
   await refreshContext();
   await loadTemplateCounts();
+  state.templateSelectionKey = template.key;
   state.view = "templates";
   render();
   showToast("问卷已导入并设为当前问卷");
@@ -2869,7 +2906,7 @@ function bindSwipeRows() {
       currentOffset = baseOffset;
       axis = null;
       try {
-        content.setPointerCapture?.(pointerId);
+        (event.target.closest("button") || content).setPointerCapture?.(pointerId);
       } catch {
         // Synthetic pointer events used by automated tests do not own a real pointer.
       }
@@ -2918,7 +2955,15 @@ async function handleAction(action, element) {
     case "home":
       await refreshContext(); state.view = "home"; render(); break;
     case "templates":
-      await loadTemplateCounts(); state.view = "templates"; render(); break;
+      await loadTemplateCounts();
+      state.templateSelectionKey = state.currentTemplate?.key || null;
+      state.view = "templates";
+      render();
+      break;
+    case "highlight-template":
+      closeSwipeRows();
+      highlightTemplate(element.dataset.key);
+      break;
     case "leave-template-overview": await leaveTemplateOverview(); break;
     case "open-template": await openTemplateOverview(element.dataset.key); break;
     case "duplicate-template": await duplicateQuestionnaire(element.dataset.key); break;

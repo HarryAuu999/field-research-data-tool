@@ -8,7 +8,7 @@ const browser = await chromium.launch({
   headless: true,
   executablePath: process.env.AUNOTE_CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
 });
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "zh-CN" });
+const context = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, locale: "zh-CN" });
 const page = await context.newPage();
 
 try {
@@ -24,11 +24,13 @@ try {
   const currentTemplateRow = page.locator('.template-screen .swipe-row.is-current');
   await currentTemplateRow.waitFor();
   assert.equal(await currentTemplateRow.count(), 1, "问卷管理应仅有一个当前问卷");
-  assert.equal(await currentTemplateRow.locator('.current-chip').count(), 0, "当前问卷不应显示文字标签");
-  assert.equal(await currentTemplateRow.locator('.swipe-content').getAttribute('aria-current'), 'true');
-  const currentBorderColor = await currentTemplateRow.locator('.swipe-content').evaluate((element) => getComputedStyle(element).borderColor);
+  const selectTemplate = page.locator('.template-footer [data-action="select-template"]');
+  const currentChoice = currentTemplateRow.locator(".template-row-choice");
+  assert.equal(await currentTemplateRow.getByText("当前", { exact: true }).isVisible(), true, "正在使用的问卷应标记为当前");
+  assert.equal(await currentChoice.getAttribute("aria-current"), "true");
+  assert.equal(await currentChoice.getAttribute("aria-pressed"), "true", "问卷管理打开后默认选中当前问卷");
+  assert.ok(await selectTemplate.isDisabled(), "选中当前问卷时确认按钮应禁用");
   const accentColor = await page.locator('html').evaluate((element) => getComputedStyle(element).getPropertyValue('--accent').trim());
-  assert.equal(currentBorderColor, `rgb(${accentColor.slice(1).match(/.{2}/g).map((hex) => parseInt(hex, 16)).join(', ')})`, "当前问卷应使用重点色描边");
   const subpageHeader = await page.locator(".nav-top-bar").evaluate((element) => element.getBoundingClientRect().toJSON());
   assert.ok(Math.abs(homeHeader.width - subpageHeader.width) <= 1, "返回页顶部栏与主页顶部栏宽度不一致");
   assert.ok(Math.abs(homeHeader.height - subpageHeader.height) <= 1, "返回页顶部栏与主页顶部栏高度不一致");
@@ -37,7 +39,47 @@ try {
   const expectedIconColor = `rgb(${accentColor.slice(1).match(/.{2}/g).map((hex) => parseInt(hex, 16)).join(', ')})`;
   assert.equal(await page.locator(".back-button svg path").evaluate((el) => getComputedStyle(el).stroke), expectedIconColor, "返回图标应继承当前重点色");
 
-  await page.locator('[data-action="home"]').click();
+  const otherRow = page.locator('[data-template-row="ear-hook-annotation-acceptance@1.1"]');
+  const otherChoice = otherRow.locator(".template-row-choice");
+  await otherChoice.tap();
+  assert.equal(await otherChoice.getAttribute("aria-pressed"), "true");
+  assert.equal(await currentChoice.getAttribute("aria-pressed"), "false");
+  assert.equal(await currentTemplateRow.getByText("当前", { exact: true }).isVisible(), true, "临时选中不应改变当前问卷");
+  assert.ok(await selectTemplate.isEnabled());
+  const confirmAboveImport = await selectTemplate.evaluate((button) =>
+    button.getBoundingClientRect().bottom < button.nextElementSibling.getBoundingClientRect().top);
+  assert.ok(confirmAboveImport, "选择按钮应在导入按钮上方");
+  const selectedBorderColor = await otherRow.locator(".template-card").evaluate((element) => getComputedStyle(element).borderColor);
+  assert.equal(selectedBorderColor, expectedIconColor, "蓝色框应跟随选中的问卷");
+  await page.screenshot({ path: "test-results/mobile-questionnaire-picker.png" });
+
+  const details = currentTemplateRow.locator(".template-info-button");
+  const infoBox = await details.boundingBox();
+  assert.ok(infoBox.width >= 44 && infoBox.height >= 44, "信息入口应支持独立点按");
+  await details.tap();
+  const overviewHeading = page.getByRole("heading", { name: "问卷概览&编辑", exact: true });
+  await overviewHeading.waitFor();
+  const editableChevron = page.locator('[data-editor-field-id="name"] .row-chevron');
+  assert.ok(await editableChevron.isVisible(), "可编辑问题缺少原有右向小箭头");
+  const readOnlyQuestion = page.locator('[data-editor-field-id="wearAngle"]');
+  assert.ok(await readOnlyQuestion.isVisible(), "默认问卷应显示只读角度题");
+  assert.equal(await readOnlyQuestion.locator(".row-chevron").count(), 0, "只读题型不应显示编辑提示");
+  await page.waitForFunction(() => !document.documentElement.dataset.pageTransition);
+  await page.screenshot({ path: "test-results/mobile-questionnaire-edit-overview.png" });
+  await page.locator('[data-action="leave-template-overview"]').tap();
+  await otherChoice.waitFor();
+  assert.equal(await otherChoice.getAttribute("aria-pressed"), "true", "浏览详情后应保留列表中的临时选择");
+  await selectTemplate.tap();
+  await page.locator(".home-screen").waitFor();
+  const otherKey = await page.evaluate(async () => (await import("./js/db.js")).getSetting("currentTemplateKey"));
+  assert.equal(otherKey, "ear-hook-annotation-acceptance@1.1", "在列表确认后，首页应使用所选问卷");
+  await page.locator('[data-action="templates"]').first().tap();
+  await otherRow.getByText("当前", { exact: true }).waitFor();
+  assert.ok(await selectTemplate.isDisabled());
+  await page.locator('[data-template-row="ear-anthropometry-survey@1.4"] .template-row-choice').tap();
+  await selectTemplate.tap();
+  await page.locator(".home-screen").waitFor();
+
   await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("research-notebook", 1);
@@ -119,7 +161,7 @@ try {
   assert.equal(await row.locator('[data-action="duplicate-template"]').count(), 0, "样本错误显示复制按钮");
   await page.screenshot({ path: "test-results/mobile-record-swipe.png", fullPage: true });
 
-  console.log(JSON.stringify({ passed: true, scenarios: ["header-size", "back-icon", "home-actions", "grouped-record-list", "record-swipe-delete"] }, null, 2));
+  console.log(JSON.stringify({ passed: true, scenarios: ["header-size", "back-icon", "home-actions", "questionnaire-selection-and-details", "grouped-record-list", "record-swipe-delete"] }, null, 2));
 } finally {
   await context.close();
   await browser.close();

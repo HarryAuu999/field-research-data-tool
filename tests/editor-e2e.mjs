@@ -111,7 +111,7 @@ const emptySource = initialCopyData.templates.find((item) => item.title === "佩
 assert(emptySource, "没有生成用于无记录编辑测试的问卷副本");
 
 await noRecordPage.locator(`[data-action="open-template"][data-key="${emptySource.key}"]`).click();
-await noRecordPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
+await noRecordPage.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
 await noRecordPage.getByRole("button", { name: "选择此问卷", exact: true }).click();
 await noRecordPage.locator(".home-summary .hero-title").getByText(emptySource.title, { exact: true }).waitFor();
 assert(await noRecordPage.locator(".form-screen").count() === 0, "选择问卷后错误地进入了填写页面");
@@ -182,7 +182,7 @@ assert(await noRecordPage.locator("[data-field-label]").inputValue() === "临时
 await noRecordPage.getByRole("button", { name: "返回", exact: true }).click();
 await confirm(noRecordPage, "放弃更改");
 await assertViewportTransition(noRecordPage, "从问题返回原滚动位置");
-await noRecordPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
+await noRecordPage.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
 await noRecordPage.waitForFunction((expected) => Math.abs(window.scrollY - expected) <= 2, overviewScrollBeforeQuestion);
 assert(await noRecordPage.getByText("临时性别题", { exact: true }).count() === 0, "放弃问题编辑后修改仍然生效");
 
@@ -191,7 +191,7 @@ const overviewScrollBeforeComplete = await noRecordPage.evaluate(() => window.sc
 await lowerQuestionCard.evaluate((element) => element.click());
 await noRecordPage.locator("[data-field-description]").fill("用于验证完成编辑后的概览位置恢复");
 await noRecordPage.getByRole("button", { name: "完成", exact: true }).click();
-await noRecordPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
+await noRecordPage.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
 await noRecordPage.waitForFunction((expected) => Math.abs(window.scrollY - expected) <= 2, overviewScrollBeforeComplete);
 
 await noRecordPage.getByRole("button", { name: "返回", exact: true }).click();
@@ -202,7 +202,7 @@ await noRecordPage.getByRole("button", { name: "保存问卷", exact: true }).wa
 
 await noRecordPage.getByRole("button", { name: "保存问卷", exact: true }).click();
 await noRecordPage.locator("#toast", { hasText: "问卷已保存" }).waitFor();
-await noRecordPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
+await noRecordPage.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
 const savedToastPosition = await noRecordPage.evaluate(() => {
   const toast = document.querySelector("#toast").getBoundingClientRect();
   const footer = document.querySelector(".overview-footer").getBoundingClientRect();
@@ -239,7 +239,7 @@ await recordedPage.reload({ waitUntil: "networkidle" });
 await recordedPage.getByText("1 份", { exact: true }).waitFor();
 await recordedPage.locator('[data-action="templates"]').first().click();
 await recordedPage.locator('[data-action="open-template"][data-key="ear-anthropometry-survey@1.4"]').click();
-await recordedPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
+await recordedPage.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
 const reasonCard = recordedPage.locator('[data-editor-field-id="preferenceReason"]');
 const reasonContent = reasonCard.locator(".swipe-content");
 const swipeResult = await reasonContent.evaluate((element) => {
@@ -263,7 +263,7 @@ await reasonCard.locator('[data-action="delete-overview-question"]').click();
 await confirm(recordedPage, "删除问题");
 await recordedPage.getByRole("button", { name: "保存问卷", exact: true }).click();
 await recordedPage.locator("#toast", { hasText: "问卷已保存" }).waitFor();
-await recordedPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
+await recordedPage.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
 const recordedData = await databaseSnapshot(recordedPage);
 const savedQuestionnaire = recordedData.templates.find((item) => item.key === "ear-anthropometry-survey@1.4");
 assert(savedQuestionnaire && !savedQuestionnaire.fields.some((field) => field.id === "preferenceReason"), "原问卷没有保存题目修改");
@@ -284,11 +284,11 @@ assert(await originalQuestionnaire.getByText("1份记录", { exact: false }).isV
 await recordedPage.waitForTimeout(100);
 await openHiddenAction(recordedPage, "duplicate-template", "ear-anthropometry-survey@1.4");
 await recordedPage.getByRole("heading", { name: "问卷管理", exact: true }).waitFor();
-const copyRow = recordedPage.locator('[data-action="open-template"]').filter({ hasText: "副本" }).first();
+const copyRow = recordedPage.locator('[data-template-row]').filter({ hasText: "副本" }).first().locator('[data-action="open-template"]');
 await copyRow.waitFor();
 assert(await copyRow.count() === 1, "复制后没有在问卷管理页面生成副本");
 await copyRow.click();
-await recordedPage.getByRole("heading", { name: "问卷概览", exact: true }).waitFor();
+await recordedPage.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
 assert(await recordedPage.getByText(/副本/, { exact: false }).count() > 0, "复制后的问卷不能从管理页进入概览");
 const copiedData = await databaseSnapshot(recordedPage);
 const copied = copiedData.templates.find((item) => item.title === "佩戴耳厚数据采集（副本）");
