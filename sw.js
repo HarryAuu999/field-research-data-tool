@@ -1,12 +1,12 @@
-const APP_VERSION = "1.5.2";
-const UPDATE_SUMMARY = "统一题干字号，加入居中的独立说明页，调整计时任务和主观评分的填写布局。电脑预览随窗口高度调整。";
+const APP_VERSION = "1.5.3";
+const UPDATE_SUMMARY = "正式填写与修改记录统一使用「上一题／下一题」。";
 const CACHE_NAME = `research-notebook-${APP_VERSION}`;
 const SCOPE = new URL(self.registration.scope);
 const APP_ENTRY = new URL("index.html", SCOPE);
 const APP_ASSETS = [
   "./index.html",
-  "./styles.css?v=1.5.2",
-  "./manifest.webmanifest?v=1.5.2",
+  "./styles.css?v=1.5.3",
+  "./manifest.webmanifest?v=1.5.3",
   "./assets/App-icon2.svg",
   "./assets/icon-180.png",
   "./assets/icon-192.png",
@@ -22,18 +22,18 @@ const APP_ASSETS = [
   "./assets/trash.svg",
   "./assets/copy.svg",
   "./assets/plus.svg",
-  "./js/app.js?v=1.5.2",
-  "./js/db.js?v=1.5.2",
-  "./js/default-template.js?v=1.5.2",
-  "./js/questionnaire-editor.js?v=1.5.2",
-  "./js/questionnaire-schema.js?v=1.5.2",
-  "./js/question-reorder.js?v=1.5.2",
-  "./js/statistics.js?v=1.5.2",
-  "./js/image-range.js?v=1.5.2",
-  "./js/image-range-heatmap.js?v=1.5.2",
-  "./js/image-angle.js?v=1.5.2",
-  "./js/timed-task.js?v=1.5.2",
-  "./js/xlsx-export.js?v=1.5.2"
+  "./js/app.js?v=1.5.3",
+  "./js/db.js?v=1.5.3",
+  "./js/default-template.js?v=1.5.3",
+  "./js/questionnaire-editor.js?v=1.5.3",
+  "./js/questionnaire-schema.js?v=1.5.3",
+  "./js/question-reorder.js?v=1.5.3",
+  "./js/statistics.js?v=1.5.3",
+  "./js/image-range.js?v=1.5.3",
+  "./js/image-range-heatmap.js?v=1.5.3",
+  "./js/image-angle.js?v=1.5.3",
+  "./js/timed-task.js?v=1.5.3",
+  "./js/xlsx-export.js?v=1.5.3"
 ];
 
 async function precacheApp() {

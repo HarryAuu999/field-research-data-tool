@@ -2,6 +2,10 @@
 
 更新日期：2026-12-04。本文是开发交接入口。问卷字段细节以 docs/questionnaire-template.md 和 js/questionnaire-schema.js 为准，协作规则以根目录 AGENTS.md 为准。
 
+## V1.5.3 填写导航文案
+
+正式填写与修改记录统一使用「上一题／下一题」。HTML 预览使用「上一页／下一页」，同页题目一起翻阅。
+
 ## V1.5.2 填写界面与计时说明
 
 题干统一使用 18 px。独立说明页居中，计时总说明在首个计时任务前显示一次。阶段标签固定在任务卡上方，评分说明放在题干下方，分数按钮只显示数字。电脑问卷预览会随窗口高度调整。版式见[问卷界面设计规则](design-rules.md)。
@@ -58,7 +62,7 @@ V1.4.8–V1.4.9的UI及更新提示已保留：主页“当前问卷”24px、�
 
 | 对象 | 当前状态 | 证据与限制 |
 | --- | --- | --- |
-| 正式版 | V1.5.2，可用性测试计时、评分分析、配对与独立样本流程、电脑 HTML 问卷预览。 | https://harryauu999.github.io/field-research-data-tool/，源码为本仓库 `main`。独立热力图 HTML 模板在 `tools/heatmap-report-template.html`，AI 用法在 `docs/heatmap-ai-guide.md`。 |
+| 正式版 | V1.5.3，可用性测试计时、评分分析、配对与独立样本流程、电脑 HTML 问卷预览。 | https://harryauu999.github.io/field-research-data-tool/，源码为本仓库 `main`。独立热力图 HTML 模板在 `tools/heatmap-report-template.html`，AI 用法在 `docs/heatmap-ai-guide.md`。 |
 | Beta 源码 | 独立分支 `codex/aunote-beta-1.4.2`，V1.4.2-beta.5 | https://github.com/HarryAuu999/field-research-data-tool/tree/codex/aunote-beta-1.4.2；正式版仅合入本次所需功能，不用此分支覆盖 `main` 的问卷初始化逻辑。 |
 | Beta 网页 | 独立公开 GitHub Pages | https://harryauu999.github.io/aunote-beta/；发布仓库 https://github.com/HarryAuu999/aunote-beta。源码分支更新后，还需单独更新发布仓库。 |
 

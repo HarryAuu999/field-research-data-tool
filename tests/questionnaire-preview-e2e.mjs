@@ -65,6 +65,8 @@ try {
   await checkSectionPosition();
   assert.equal(await frame.locator("[data-task-toggle]").count(), 0);
   assert.equal(await action("previous-question").isDisabled(), true);
+  assert.equal(await action("previous-question").textContent(), "上一页");
+  assert.equal(await next.textContent(), "下一页");
   await next.click();
   assert.equal(await counter.textContent(), "2/18");
   assert.equal(await headings.textContent(), "使用 A 遥控器打开风扇");
@@ -112,6 +114,8 @@ try {
 
   await page.goto(annotationURL);
   await frame.getByRole("heading", { name: "问卷预览模式" }).waitFor();
+  assert.equal(await action("previous-question").textContent(), "上一页");
+  assert.equal(await next.textContent(), "下一页");
   await next.click();
   const annotation = frame.locator(".annotation-canvas");
   await annotation.waitFor();

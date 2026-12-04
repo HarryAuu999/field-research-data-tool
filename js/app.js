@@ -19,8 +19,8 @@ import {
   startComparisonDraft,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.5.2";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.2";
+} from "./db.js?v=1.5.3";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.3";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -30,14 +30,14 @@ import {
   newOptionId,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.5.2";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.5.2";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.2";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.2";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.5.2";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.2";
-import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.2";
-import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.2";
+} from "./questionnaire-editor.js?v=1.5.3";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.5.3";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.3";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.3";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.5.3";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.3";
+import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.3";
+import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.3";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -51,9 +51,9 @@ import {
   ratingValue,
   scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.5.2";
+} from "./statistics.js?v=1.5.3";
 
-const APP_VERSION = "1.5.2";
+const APP_VERSION = "1.5.3";
 const TIMED_TASK_INSTRUCTIONS_INDEX = -1;
 const TIMED_TASK_INSTRUCTIONS_ID = "timedTaskInstructions";
 const TIMED_TASK_INSTRUCTIONS = "请让用户执行任务，计时，并判断结果";
@@ -2292,10 +2292,12 @@ function renderForm() {
   state.formIndex = page.items[0].fieldIndex;
   const progress = ((pageIndex + 1) / pages.length) * 100;
   const isLast = pageIndex === pages.length - 1;
-  const usesGroupedPages = pages.some((item) => item.items.length > 1);
   const isPreview = state.draft.mode === "preview";
   const isEdit = state.draft.mode === "edit";
-  const nextLabel = isLast ? (isPreview ? "预览结束" : isEdit ? "保存修改" : "保存记录") : usesGroupedPages ? "下一页" : "下一题";
+  const previousLabel = isPreview ? "上一页" : "上一题";
+  const nextLabel = isLast
+    ? (isPreview ? "预览结束" : isEdit ? "保存修改" : "保存记录")
+    : (isPreview ? "下一页" : "下一题");
   const standaloneSection = page.items.length === 1 && page.items[0].field.type === "section";
   const annotationItem = page.items.length === 1 && ["imageRange", "imageAngle"].includes(page.items[0].field.type) ? page.items[0] : null;
   const taskItem = page.items.find(({ field }) => field.type === "timedTask");
@@ -2315,7 +2317,7 @@ function renderForm() {
         ${page.items.map(renderFormQuestion).join("")}
       </article>
       <div class="form-navigation">
-        <button class="secondary-button" type="button" data-action="previous-question" ${pageIndex === 0 ? "disabled" : ""}>${usesGroupedPages ? "上一页" : "上一题"}</button>
+        <button class="secondary-button" type="button" data-action="previous-question" ${pageIndex === 0 ? "disabled" : ""}>${previousLabel}</button>
         <button class="primary-button" type="button" data-action="next-question" ${isPreview && isLast ? "disabled" : ""}>${nextLabel}</button>
       </div>
     </section>`;

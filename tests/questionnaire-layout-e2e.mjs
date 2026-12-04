@@ -46,11 +46,17 @@ try {
   await page.locator('[data-action="start-form"]').click();
   assert.equal(await page.locator(".form-counter").textContent(), "1/2", "同页题目没有按页面计数");
   assert.equal(await page.locator(".form-page-question").count(), 2, "同一个page的两道题没有同时显示");
+  assert.equal(await page.locator('[data-action="previous-question"]').textContent(), "上一题");
+  assert.equal(await page.locator('[data-action="next-question"]').textContent(), "下一题");
   await page.locator('[data-question-index="0"] [data-field-input]').fill("张三");
   await page.locator('[data-question-index="1"] [data-field-input]').fill("28");
-  await page.getByRole("button", { name: "下一页", exact: true }).click();
+  await page.getByRole("button", { name: "下一题", exact: true }).click();
   await page.locator(".form-counter", { hasText: "2/2" }).waitFor();
   assert.equal(await page.locator(".form-counter").textContent(), "2/2");
+  await page.getByRole("button", { name: "上一题", exact: true }).click();
+  await page.locator(".form-counter", { hasText: "1/2" }).waitFor();
+  assert.equal(await page.locator('[data-question-index="0"] [data-field-input]').inputValue(), "张三");
+  await page.getByRole("button", { name: "下一题", exact: true }).click();
   await page.getByRole("button", { name: "保存记录", exact: true }).click();
   await page.locator('[data-action="records"]').click();
   await page.getByText("张三", { exact: true }).waitFor();
