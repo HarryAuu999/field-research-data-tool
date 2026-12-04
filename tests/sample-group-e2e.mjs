@@ -38,6 +38,8 @@ try {
       assert.match(await sampleChoice(id).getAttribute("class"), /\bselected\b/);
     }
     await next.click();
+    await page.getByRole("heading", { name: "请让用户执行任务，计时，并判断结果", exact: true }).waitFor();
+    await next.click();
 
     for (const stage of ["直觉操作", "学习后操作"]) {
       if (stage === "学习后操作") {
@@ -49,11 +51,11 @@ try {
         const tag = page.locator("[data-task-stage]");
         assert.equal(await tag.textContent(), stage);
         if (id === "a" && label === "打开风扇") {
-          const metrics = await page.locator(".timed-task-prompt").evaluate((prompt) => ({
-            gap: document.querySelector(".timed-task-label").getBoundingClientRect().top - prompt.getBoundingClientRect().bottom,
+          const metrics = await page.locator(".timed-task > .question-meta").evaluate((meta) => ({
+            gap: document.querySelector(".timed-task-label").getBoundingClientRect().top - meta.getBoundingClientRect().bottom,
             tagColor: getComputedStyle(document.querySelector("[data-task-stage]")).backgroundColor
           }));
-          assert.equal(metrics.gap, 22);
+          assert.equal(metrics.gap, 18);
           assert.equal(metrics.tagColor, stage === "直觉操作" ? "rgb(236, 238, 240)" : "rgb(232, 240, 251)");
         }
         await toggle.click();
@@ -96,7 +98,7 @@ try {
   for (const [row, variant] of [[2, "A"], [3, "B"], [4, "C"]]) {
     assert.match(responses, new RegExp(`<c r="D${row}"[^<]*><is><t[^>]*>${variant} 款遥控器</t>`));
   }
-  console.log("通过：首次必填选组、草稿续填、3 款样品的独立汇总、Excel 样品列、两阶段与标签配色及 22 px 间距。");
+  console.log("通过：首次必填选组、草稿续填、3 款样品的独立汇总、Excel 样品列、计时说明页及阶段标签样式。");
 } finally {
   await browser.close();
 }

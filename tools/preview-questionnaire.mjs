@@ -65,7 +65,7 @@ function phonePreview(content, title) {
   <style>
     html { background: #eceef0; }
     body { box-sizing: border-box; min-height: 100dvh; margin: 0; padding: 12px; display: grid; place-items: center; }
-    iframe { display: block; width: min(100%, 402px); height: 874px; border: 0; border-radius: 12px; background: #f6f7f8; box-shadow: 0 2px 20px rgb(25 33 42 / 12%); }
+    iframe { display: block; width: min(100%, 402px); height: min(874px, calc(100dvh - 24px)); border: 0; border-radius: 12px; background: #f6f7f8; box-shadow: 0 2px 20px rgb(25 33 42 / 12%); }
     @media (max-width: 426px) {
       body { padding: 0; }
       iframe { height: 100dvh; border-radius: 0; box-shadow: none; }

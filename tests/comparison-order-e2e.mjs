@@ -15,13 +15,19 @@ const scores = variants.map((variant) => ({
   id: `score-${variant}`, label: `${variant} 操作评分`, variant, type: "number",
   integer: false, required: true, page: "operation-score"
 }));
+const instructions = {
+  id: "timedTaskInstructions",
+  type: "section",
+  label: "计时前确认设备就绪",
+  description: "请将测试设备恢复到初始状态。"
+};
 const template = {
   schemaVersion: 1,
   id: "comparison-order-regression",
   version: "1.0",
   title: "遥控器测试（AB 随机）",
   comparisonOrder: "alternate",
-  fields: [...firstTasks, { id: "learning", label: "统一学习", type: "section" }, ...learnedTasks, ...scores],
+  fields: [instructions, ...firstTasks, { id: "learning", label: "统一学习", type: "section" }, ...learnedTasks, ...scores],
   analyses: [
     { type: "timedTaskSummary", fields: [...firstTasks, ...learnedTasks].map(({ id }) => ({ id })) },
     { type: "scoreSummary", fields: scores.map(({ id }) => ({ id })) }
@@ -47,7 +53,7 @@ try {
       return { color, fontWeight };
     });
     const color = variant === "A" ? "rgb(182, 83, 0)" : "rgb(117, 65, 166)";
-    assert.deepEqual(appearance, { color, fontWeight: "750" });
+    assert.deepEqual(appearance, { color, fontWeight: "600" });
   }
 
   async function finishTask() {
@@ -57,8 +63,16 @@ try {
     await action("next-question").click();
   }
 
-  async function completeSample(first, second, reload) {
+  async function startSample() {
     await action("start-form").click();
+    await page.getByRole("heading", { name: instructions.label, exact: true }).waitFor();
+    assert.equal(await page.locator(".question-description").textContent(), instructions.description);
+    assert.equal(await page.locator(".form-counter").textContent(), "1/7");
+    await action("next-question").click();
+  }
+
+  async function completeSample(first, second, reload) {
+    await startSample();
     await checkTask(first, 1);
     if (reload) {
       await page.reload({ waitUntil: "networkidle" });
@@ -131,7 +145,7 @@ try {
   assert.match(responses, /<row r="2">[^]*A→B<\/t><\/is><\/c><\/row>/);
   assert.match(responses, /<row r="3">[^]*B→A<\/t><\/is><\/c><\/row>/);
 
-  await action("start-form").click();
+  await startSample();
   await checkTask("A", 1);
   console.log("通过：A→B、B→A 各阶段交替、统一学习、A/B 评分同页、标题配色、草稿恢复和 Excel 顺序。");
 } finally {

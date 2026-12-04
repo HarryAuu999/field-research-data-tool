@@ -19,8 +19,8 @@ import {
   startComparisonDraft,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.5.1";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.1";
+} from "./db.js?v=1.5.2";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.2";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -30,14 +30,14 @@ import {
   newOptionId,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.5.1";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.5.1";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.1";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.1";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.5.1";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.1";
-import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.1";
-import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.1";
+} from "./questionnaire-editor.js?v=1.5.2";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.5.2";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.2";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.2";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.5.2";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.2";
+import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.2";
+import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.2";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -51,9 +51,12 @@ import {
   ratingValue,
   scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.5.1";
+} from "./statistics.js?v=1.5.2";
 
-const APP_VERSION = "1.5.1";
+const APP_VERSION = "1.5.2";
+const TIMED_TASK_INSTRUCTIONS_INDEX = -1;
+const TIMED_TASK_INSTRUCTIONS_ID = "timedTaskInstructions";
+const TIMED_TASK_INSTRUCTIONS = "请让用户执行任务，计时，并判断结果";
 const UPDATE_CHECK_TIMEOUT_MS = 8000;
 const IMAGE_RANGE_BRUSH_SETTING = "imageRangeBrushSize";
 const BACKUP_FORMAT = "research-notebook-backup";
@@ -430,7 +433,7 @@ function renderHome() {
   const heroDescription = description
     ? `<span class="hero-version hero-description">${escapeHtml(description)}</span>`
     : "";
-  const draftProgress = state.draft?.comparisonOrder
+  const draftProgress = state.draft?.comparisonOrder || state.draft?.currentIndex === TIMED_TASK_INSTRUCTIONS_INDEX
     ? `${currentFormPage(undefined, savedDraftQuestionIndex()).pageIndex + 1} 页`
     : `${Number(state.draft?.currentIndex || 0) + 1} 项`;
   const heroDraftDetail = state.draft
@@ -1967,13 +1970,26 @@ function renderMultiChoice(field, answer, fieldIndex = state.formIndex) {
 function renderRating(field, answer, fieldIndex = state.formIndex) {
   const values = [];
   for (let value = field.min; value <= field.max; value += 1) values.push(value);
-  const selectedHelp = typeof answer === "number" ? field.labels?.[String(answer)]?.help : "";
   return `
     <div class="rating-grid">
-      ${values.map((value) => `<button class="rating-button ${answer === value ? "selected" : ""}" type="button" data-action="select-rating" data-field-index="${fieldIndex}" data-value="${value}"><strong>${value}</strong><span>${escapeHtml(field.labels?.[String(value)]?.short || "")}</span></button>`).join("")}
+      ${values.map((value) => `<button class="rating-button ${answer === value ? "selected" : ""}" type="button" data-action="select-rating" data-field-index="${fieldIndex}" data-value="${value}"><strong>${value}</strong></button>`).join("")}
     </div>
-    ${selectedHelp ? `<div class="rating-help">${escapeHtml(selectedHelp)}</div>` : ""}
     ${field.unknownOption ? `<button class="choice-button unknown-button ${answer === field.unknownOption.id ? "selected" : ""}" type="button" data-action="select-rating" data-field-index="${fieldIndex}" data-value="${escapeHtml(field.unknownOption.id)}">${escapeHtml(field.unknownOption.label)}</button>` : ""}`;
+}
+
+function questionDescriptionHtml(field, answer) {
+  const lines = [field.description];
+  if (field.type === "rating") {
+    const anchors = [];
+    for (let value = field.min; value <= field.max; value += 1) {
+      const label = field.labels?.[value]?.short;
+      if (label) anchors.push(`${value} 分表示${label}`);
+    }
+    if (anchors.length) lines.push(`${anchors.join("，")}。`);
+    if (typeof answer === "number") lines.push(field.labels?.[answer]?.help);
+  }
+  const description = lines.filter(Boolean).map(escapeHtml).join("<br />");
+  return description ? `<p class="question-description">${description}</p>` : "";
 }
 
 function formImageSource(field) {
@@ -2001,9 +2017,26 @@ function comparisonOrderLabel(order) {
   return order === "AB" ? "A→B" : order === "BA" ? "B→A" : "";
 }
 
+function addTimedTaskInstructions(pages) {
+  const firstTask = pages.findIndex(({ items }) => items[0].field.type === "timedTask");
+  const precedingItems = pages[firstTask - 1]?.items;
+  const precedingField = precedingItems?.[0].field;
+  const hasInstructions = precedingItems?.length === 1 && precedingField.type === "section"
+    && precedingField.id === TIMED_TASK_INSTRUCTIONS_ID;
+  if (firstTask >= 0 && !hasInstructions) {
+    pages.splice(firstTask, 0, {
+      items: [{
+        fieldIndex: TIMED_TASK_INSTRUCTIONS_INDEX,
+        field: { type: "section", label: TIMED_TASK_INSTRUCTIONS }
+      }]
+    });
+  }
+  return pages;
+}
+
 function formPages(fields, order = null) {
   const pages = groupQuestionnairePages(fields);
-  if (!order) return pages;
+  if (!order) return addTimedTaskInstructions(pages);
   const orderedPages = [];
   for (let start = 0; start < pages.length;) {
     const first = pages[start].items[0].field;
@@ -2029,7 +2062,7 @@ function formPages(fields, order = null) {
       if (item.field.type !== "section") item.questionNumber = ++questionNumber;
     }
   }
-  return orderedPages;
+  return addTimedTaskInstructions(orderedPages);
 }
 
 function currentFormPage(fields = state.currentTemplate?.fields || [], fieldIndex = state.formIndex) {
@@ -2183,27 +2216,24 @@ function requirementChipHtml(required) {
 }
 
 function renderTimedTask(field, fieldIndex, questionNumber) {
-  return `<section class="form-page-question timed-task" data-question-index="${fieldIndex}" aria-labelledby="task-prompt-${fieldIndex}">
-    <header class="timed-task-intro">
-      <div class="question-meta">
-        <span class="question-number">Q${escapeHtml(questionNumber)}.</span>
-        ${requirementChipHtml(field.required)}
-      </div>
-      <h2 class="timed-task-prompt" id="task-prompt-${fieldIndex}">请让用户执行任务，计时，并判断结果</h2>
-    </header>
+  return `<section class="form-page-question timed-task" data-question-index="${fieldIndex}" aria-labelledby="task-title-${fieldIndex}">
+    <div class="question-meta">
+      <span class="question-number">Q${escapeHtml(questionNumber)}.</span>
+      ${requirementChipHtml(field.required)}
+    </div>
     <section aria-label="任务">
-      <div class="timed-task-label">任务</div>
+      <div class="timed-task-caption">
+        <span class="timed-task-label">任务</span>
+        ${field.stage ? `<span class="timed-task-stage" data-task-stage="${escapeHtml(field.stage.trim())}">${escapeHtml(field.stage)}</span>` : ""}
+      </div>
       <div class="timed-task-card">
-        <div class="timed-task-heading">
-          <h3 class="question-title">${questionLabelHtml(field)}</h3>
-          ${field.stage ? `<span class="timed-task-stage" data-task-stage="${escapeHtml(field.stage.trim())}">${escapeHtml(field.stage)}</span>` : ""}
-        </div>
+        <h2 class="question-title" id="task-title-${fieldIndex}">${questionLabelHtml(field)}</h2>
         ${field.description ? `<p class="timed-task-description">${escapeHtml(field.description)}</p>` : ""}
         ${field.image?.src ? `<img class="question-image" src="${escapeHtml(formImageSource(field))}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
       </div>
     </section>
     <section aria-label="计时器">
-      <div class="timed-task-heading timed-task-timer-heading">
+      <div class="timed-task-timer-heading">
         <span>计时器</span>
         <span class="timed-task-status" role="status" data-task-status hidden></span>
       </div>
@@ -2234,13 +2264,13 @@ function renderTimedTask(field, fieldIndex, questionNumber) {
 function renderFormQuestion({ field, fieldIndex, questionNumber = field.questionNumber || fieldIndex + 1 }) {
   if (field.type === "timedTask") return renderTimedTask(field, fieldIndex, questionNumber);
   if (field.type === "section") {
-    return `<section class="form-page-section" data-question-index="${fieldIndex}"><h2 class="question-title">${questionLabelHtml(field)}</h2>${field.description ? `<p class="question-description">${escapeHtml(field.description)}</p>` : ""}</section>`;
+    return `<section class="form-page-section" data-question-index="${fieldIndex}"><h2 class="question-title">${questionLabelHtml(field)}</h2>${questionDescriptionHtml(field)}</section>`;
   }
   const answer = getFieldAnswer(field);
   return `<section class="form-page-question" data-question-index="${fieldIndex}">
     <div class="question-meta"><span class="question-number">Q${questionNumber}.</span>${requirementChipHtml(field.required)}</div>
     <h2 class="question-title">${questionLabelHtml(field)}</h2>
-    ${field.description ? `<p class="question-description">${escapeHtml(field.description)}</p>` : ""}
+    ${questionDescriptionHtml(field, answer)}
     ${field.image?.src && !["imageRange", "imageAngle"].includes(field.type) ? `<img class="question-image" src="${escapeHtml(formImageSource(field))}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
     ${renderFieldControl(field, answer, fieldIndex)}
     <div class="validation-message" data-validation-for="${fieldIndex}"></div>
@@ -2255,7 +2285,9 @@ function renderForm() {
   }
 
   const fields = state.currentTemplate.fields;
-  state.formIndex = Math.max(0, Math.min(state.formIndex, fields.length - 1));
+  if (state.formIndex !== TIMED_TASK_INSTRUCTIONS_INDEX) {
+    state.formIndex = Math.max(0, Math.min(state.formIndex, fields.length - 1));
+  }
   const { pages, pageIndex, page } = currentFormPage(fields);
   state.formIndex = page.items[0].fieldIndex;
   const progress = ((pageIndex + 1) / pages.length) * 100;
@@ -2264,6 +2296,7 @@ function renderForm() {
   const isPreview = state.draft.mode === "preview";
   const isEdit = state.draft.mode === "edit";
   const nextLabel = isLast ? (isPreview ? "预览结束" : isEdit ? "保存修改" : "保存记录") : usesGroupedPages ? "下一页" : "下一题";
+  const standaloneSection = page.items.length === 1 && page.items[0].field.type === "section";
   const annotationItem = page.items.length === 1 && ["imageRange", "imageAngle"].includes(page.items[0].field.type) ? page.items[0] : null;
   const taskItem = page.items.find(({ field }) => field.type === "timedTask");
   document.documentElement.classList.toggle("annotation-page", Boolean(annotationItem));
@@ -2278,7 +2311,7 @@ function renderForm() {
       <div class="progress-block">
         <div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div>
       </div>
-      <article class="question-card ${taskItem ? "timed-task-page" : ""} ${page.items.length > 1 ? "multi-question-page" : ""}">
+      <article class="question-card ${taskItem ? "timed-task-page" : ""} ${page.items.length > 1 ? "multi-question-page" : ""} ${standaloneSection ? "standalone-section-page" : ""}">
         ${page.items.map(renderFormQuestion).join("")}
       </article>
       <div class="form-navigation">
@@ -2347,7 +2380,7 @@ async function startNewForm() {
     templateKey: template.key,
     mode: "new",
     recordId: null,
-    currentIndex: 0,
+    currentIndex: formPages(template.fields)[0].items[0].fieldIndex,
     answers: createAnswers(template),
     createdAt: timestamp,
     updatedAt: timestamp

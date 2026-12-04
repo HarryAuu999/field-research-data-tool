@@ -23,7 +23,7 @@ try {
   const notes = page.locator("[data-task-notes]");
   const status = page.locator("[data-task-status]");
   const result = (value) => page.locator(`[data-task-result][value="${value}"]`);
-  const waitForPage = (number) => page.locator(".form-counter").filter({ hasText: `${number}/9` }).waitFor();
+  const waitForTaskFlowPage = (number) => page.locator(".form-counter").filter({ hasText: new RegExp(`^${number + 1}/10$`) }).waitFor();
 
   await page.goto(url);
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
@@ -32,15 +32,16 @@ try {
   await page.getByText("问卷已导入并设为当前问卷", { exact: true }).waitFor();
   await page.locator(".nav-top-bar .back-button").click();
   await action("start-form").click();
+  const instructions = page.getByRole("heading", { name: "请让用户执行任务，计时，并判断结果", exact: true });
+  await instructions.waitFor();
+  await action("leave-form").click();
+  await action("continue-draft").click();
+  await instructions.waitFor();
+  await action("next-question").click();
   await page.getByRole("heading", { name: "打开风扇" }).waitFor();
-  const task = page.getByRole("region", { name: "请让用户执行任务，计时，并判断结果" });
+  assert.equal(await instructions.count(), 0);
+  const task = page.getByRole("region", { name: "打开风扇", exact: true });
   assert.equal(await task.locator(".question-number").textContent(), "Q1.");
-  const promptLines = await task.locator(".timed-task-prompt").evaluate((heading) => {
-    const range = document.createRange();
-    range.selectNodeContents(heading);
-    return new Set([...range.getClientRects()].map((rect) => rect.top)).size;
-  });
-  assert.equal(promptLines, 1);
   assert.equal(await task.getByText("必填", { exact: true }).isVisible(), true);
   const timer = task.getByRole("region", { name: "计时器" });
   assert.equal(await timer.getByText("计时器", { exact: true }).evaluate((label) => label.closest(".timed-task-card")), null);
@@ -113,7 +114,7 @@ try {
   await action("next-question").click();
   await page.getByRole("heading", { name: "提高风速" }).waitFor();
   await action("previous-question").click();
-  await waitForPage(1);
+  await waitForTaskFlowPage(1);
   assert.equal(await clock.textContent(), accumulatedClock);
   assert.equal(await result("failure").isChecked(), true);
   await reset.click();
@@ -127,10 +128,10 @@ try {
 
   for (const [number, expected] of [[1, "failure"], [2, "success"], [4, "success"], [5, "success"]]) {
     if (number === 4) {
-      await waitForPage(3);
+      await waitForTaskFlowPage(3);
       await action("next-question").click();
     }
-    await waitForPage(number);
+    await waitForTaskFlowPage(number);
     if (number === 4) assert.notEqual(await stage.evaluate((el) => getComputedStyle(el).backgroundColor), firstStageColor);
     await toggle.click();
     await toggle.click();
@@ -138,7 +139,7 @@ try {
     await action("next-question").click();
   }
   for (const [index, score] of [4, 5, null, 4].entries()) {
-    await waitForPage(index + 6);
+    await waitForTaskFlowPage(index + 6);
     if (score !== null) {
       const option = page.locator(`[data-action="select-rating"][data-value="${score}"]`);
       await option.click();
@@ -190,6 +191,8 @@ try {
   await context.setOffline(true);
   await page.reload();
   await action("start-form").click();
+  await instructions.waitFor();
+  await action("next-question").click();
   await toggle.click();
   await toggle.click();
   assert.equal(await result("success").isEnabled(), true);

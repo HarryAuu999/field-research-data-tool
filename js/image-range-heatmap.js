@@ -1,4 +1,4 @@
-import { imageRangeStrokes } from "./image-range.js?v=1.5.1";
+import { imageRangeStrokes } from "./image-range.js?v=1.5.2";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
