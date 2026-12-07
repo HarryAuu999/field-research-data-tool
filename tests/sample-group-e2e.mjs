@@ -17,8 +17,9 @@ try {
   await page.goto(process.env.AUNOTE_TEST_URL || "http://127.0.0.1:4173/", { waitUntil: "networkidle" });
   await action("templates").first().click();
   await page.locator("#template-file-input").setInputFiles("examples/fan-remote-independent-usability.json");
-  await page.getByText("问卷已导入并设为当前问卷", { exact: true }).waitFor();
-  await page.locator(".nav-top-bar .back-button").click();
+  await page.getByText("问卷已导入", { exact: true }).waitFor();
+  await page.locator('[data-template-id="fan-remote-independent-usability"] .template-row-choice').click();
+  await action("select-template").click();
 
   for (const [id, success, score] of [["a", true, "4.5"], ["b", false, "2.5"], ["c", true, "3.5"]]) {
     await action("start-form").click();

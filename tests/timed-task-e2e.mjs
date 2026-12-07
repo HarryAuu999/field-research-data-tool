@@ -29,8 +29,9 @@ try {
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await action("templates").first().click();
   await page.locator("#template-file-input").setInputFiles("tests/fixture-timed-task.json");
-  await page.getByText("问卷已导入并设为当前问卷", { exact: true }).waitFor();
-  await page.locator(".nav-top-bar .back-button").click();
+  await page.getByText("问卷已导入", { exact: true }).waitFor();
+  await page.locator('[data-template-id="headphone-usability-timer-demo"] .template-row-choice').click();
+  await action("select-template").click();
   await action("start-form").click();
   const instructions = page.getByRole("heading", { name: "请让用户执行任务，计时，并判断结果", exact: true });
   await instructions.waitFor();

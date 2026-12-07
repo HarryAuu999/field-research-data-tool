@@ -19,8 +19,8 @@ import {
   startComparisonDraft,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.5.4";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.4";
+} from "./db.js?v=1.5.5";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.5";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -30,14 +30,14 @@ import {
   newOptionId,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.5.4";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.5.4";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.4";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.4";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.5.4";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.4";
-import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.4";
-import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.4";
+} from "./questionnaire-editor.js?v=1.5.5";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.5.5";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.5";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.5";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.5.5";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.5";
+import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.5";
+import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.5";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -51,9 +51,9 @@ import {
   ratingValue,
   scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.5.4";
+} from "./statistics.js?v=1.5.5";
 
-const APP_VERSION = "1.5.4";
+const APP_VERSION = "1.5.5";
 const TIMED_TASK_INSTRUCTIONS_INDEX = -1;
 const TIMED_TASK_INSTRUCTIONS_ID = "timedTaskInstructions";
 const TIMED_TASK_INSTRUCTIONS = "请让用户执行任务，计时，并判断结果";
@@ -277,13 +277,12 @@ async function questionnaireDrafts(template) {
 
 async function refreshContext() {
   state.templates = await getTemplates();
-  let currentKey = await getSetting("currentTemplateKey", null);
+  const currentKey = await getSetting("currentTemplateKey", "");
   let current = currentKey ? await getTemplate(currentKey) : null;
 
-  if (!current && state.templates.length) {
-    current = state.templates[0];
-    currentKey = current.key;
-    await setSetting("currentTemplateKey", currentKey);
+  if (!current && currentKey !== null) {
+    current = state.templates[0] || null;
+    await setSetting("currentTemplateKey", current?.key ?? null);
   }
 
   state.currentTemplate = current || null;
@@ -402,6 +401,7 @@ function templateTitleHtml(template) {
 
 function renderHome() {
   if (!state.currentTemplate) {
+    const hasQuestionnaires = state.templates.length > 0;
     app.innerHTML = `
       <section class="screen home-screen">
         <header class="app-header">
@@ -411,10 +411,10 @@ function renderHome() {
         <div class="home-content">
           <button class="hero" type="button" data-action="templates">
             <span class="hero-heading"><span class="eyebrow">当前问卷 / CURRENT</span><img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></span>
-            <span class="hero-title">尚未导入问卷</span>
+            <span class="hero-title">${hasQuestionnaires ? "尚未选择问卷" : "尚未导入问卷"}</span>
             <span class="hero-version">点击进入问卷管理</span>
           </button>
-          <div class="empty-state card"><p>请先导入一份问卷JSON，才能开始记录。</p></div>
+          <div class="empty-state card"><p>${hasQuestionnaires ? "请先在问卷管理选择一份问卷。" : "请先导入一份问卷 JSON，才能开始记录。"}</p></div>
           <button class="secondary-button" type="button" data-action="templates">进入问卷管理</button>
         </div>
         <footer class="home-footer">
@@ -498,17 +498,21 @@ function questionnaireGroups() {
   }
   return [...groups.values()].map((versions) => {
     versions.sort(newestTemplateFirst);
-    const template = versions.find(({ key }) => key === state.currentTemplate?.key) || versions[0];
-    return { template, versions };
-  }).sort((a, b) => a.template.title.localeCompare(b.template.title, "zh-CN", { numeric: true }));
+    return { template: versions[0], versions };
+  }).sort((a, b) => newestTemplateFirst(a.template, b.template)
+    || a.template.title.localeCompare(b.template.title, "zh-CN", { numeric: true }));
 }
 
 function highlightTemplate(key) {
   state.templateSelectionKey = key;
+  const selection = state.templates.find((template) => template.key === key);
   app.querySelectorAll("[data-template-row]").forEach((row) => {
-    const selected = row.dataset.templateRow === key;
+    const selected = row.dataset.templateId === selection?.id;
     row.classList.toggle("is-selected", selected);
     row.querySelector(".template-row-choice").setAttribute("aria-pressed", String(selected));
+    const version = row.querySelector("[data-template-selection-version]");
+    version.hidden = !selected || key === row.dataset.templateRow || key === state.currentTemplate?.key;
+    version.textContent = version.hidden ? "" : `已选 V${selection.version}`;
   });
   const apply = app.querySelector(".template-footer [data-action='select-template']");
   apply.dataset.key = key || "";
@@ -517,11 +521,13 @@ function highlightTemplate(key) {
 
 function renderTemplates() {
   const groups = questionnaireGroups();
-  const selection = groups.some(({ template }) => template.key === state.templateSelectionKey)
+  const selection = state.templates.some(({ key }) => key === state.templateSelectionKey)
     ? state.templateSelectionKey
-    : state.currentTemplate?.key || groups[0]?.template.key || null;
+    : state.currentTemplate?.key || null;
   const items = groups.map(({ template, versions }) => {
-    const isCurrent = template.key === state.currentTemplate?.key;
+    const currentVersion = versions.find(({ key }) => key === state.currentTemplate?.key);
+    const isCurrent = Boolean(currentVersion);
+    const currentLabel = !currentVersion || currentVersion.key === template.key ? "当前" : `当前 V${currentVersion.version}`;
     const count = versions.reduce((total, version) => total + (state.templateCounts[version.key] ?? 0), 0);
     return `
       <div class="swipe-row${isCurrent ? " is-current" : ""}" data-template-row="${escapeHtml(template.key)}" data-template-id="${escapeHtml(template.id)}">
@@ -533,9 +539,9 @@ function renderTemplates() {
           <button class="template-row-choice" type="button" data-action="highlight-template" data-key="${escapeHtml(template.key)}" ${isCurrent ? 'aria-current="true"' : ""}>
             <span class="template-copy">
               <span class="template-name">${templateTitleHtml(template)} <small>V${escapeHtml(template.version)}</small></span>
-              <span class="template-meta">${count}份记录</span>
+              <span class="template-meta"><span>${count}份记录</span><span data-template-selection-version hidden></span></span>
             </span>
-            ${isCurrent ? '<span class="template-current-status">当前</span>' : ""}
+            ${isCurrent ? `<span class="template-current-status">${escapeHtml(currentLabel)}</span>` : ""}
           </button>
           <button class="template-info-button" type="button" data-action="open-template" data-key="${escapeHtml(template.key)}" aria-label="查看${escapeHtml(template.title)}的问卷详情">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2867,16 +2873,15 @@ async function importTemplateFile(file) {
     throw new Error(`文件“${file.name}”不是有效JSON：${error.message}`);
   }
   const input = normalizeTemplateImport(parsed);
-  const template = validateTemplate(input);
+  const template = validateTemplate({ ...input, importedAt: nowIso() });
   if (await getTemplate(template.key)) throw new Error("相同问卷和版本已经存在；本工具不会覆盖已有问卷");
   await putTemplate(template);
-  await setSetting("currentTemplateKey", template.key);
   await refreshContext();
   await loadTemplateCounts();
-  state.templateSelectionKey = template.key;
   state.view = "templates";
   render();
-  showToast("问卷已导入并设为当前问卷");
+  restoreWindowScroll(0);
+  showToast("问卷已导入");
 }
 
 async function restoreBackupFile(file) {

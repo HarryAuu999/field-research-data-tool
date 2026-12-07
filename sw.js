@@ -1,12 +1,12 @@
-const APP_VERSION = "1.5.4";
-const UPDATE_SUMMARY = "修复 Android 浏览器顶部额外留白，填写长题时导航栏和进度条一起固定。";
+const APP_VERSION = "1.5.5";
+const UPDATE_SUMMARY = "导入问卷后保留当前问卷和列表点选。点击「选择此问卷」确认后再切换。";
 const CACHE_NAME = `research-notebook-${APP_VERSION}`;
 const SCOPE = new URL(self.registration.scope);
 const APP_ENTRY = new URL("index.html", SCOPE);
 const APP_ASSETS = [
   "./index.html",
-  "./styles.css?v=1.5.4",
-  "./manifest.webmanifest?v=1.5.4",
+  "./styles.css?v=1.5.5",
+  "./manifest.webmanifest?v=1.5.5",
   "./assets/App-icon2.svg",
   "./assets/icon-180.png",
   "./assets/icon-192.png",
@@ -22,18 +22,18 @@ const APP_ASSETS = [
   "./assets/trash.svg",
   "./assets/copy.svg",
   "./assets/plus.svg",
-  "./js/app.js?v=1.5.4",
-  "./js/db.js?v=1.5.4",
-  "./js/default-template.js?v=1.5.4",
-  "./js/questionnaire-editor.js?v=1.5.4",
-  "./js/questionnaire-schema.js?v=1.5.4",
-  "./js/question-reorder.js?v=1.5.4",
-  "./js/statistics.js?v=1.5.4",
-  "./js/image-range.js?v=1.5.4",
-  "./js/image-range-heatmap.js?v=1.5.4",
-  "./js/image-angle.js?v=1.5.4",
-  "./js/timed-task.js?v=1.5.4",
-  "./js/xlsx-export.js?v=1.5.4"
+  "./js/app.js?v=1.5.5",
+  "./js/db.js?v=1.5.5",
+  "./js/default-template.js?v=1.5.5",
+  "./js/questionnaire-editor.js?v=1.5.5",
+  "./js/questionnaire-schema.js?v=1.5.5",
+  "./js/question-reorder.js?v=1.5.5",
+  "./js/statistics.js?v=1.5.5",
+  "./js/image-range.js?v=1.5.5",
+  "./js/image-range-heatmap.js?v=1.5.5",
+  "./js/image-angle.js?v=1.5.5",
+  "./js/timed-task.js?v=1.5.5",
+  "./js/xlsx-export.js?v=1.5.5"
 ];
 
 async function precacheApp() {

@@ -112,10 +112,11 @@ try {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(template))
   });
-  await page.getByText("问卷已导入并设为当前问卷", { exact: true }).waitFor();
+  await page.getByText("问卷已导入", { exact: true }).waitFor();
   const listTitle = page.locator('[data-template-id="comparison-order-regression"] .template-name');
   assert.equal(await listTitle.locator(".template-comparison-label").textContent(), "（AB 随机）");
-  await page.locator(".nav-top-bar .back-button").click();
+  await page.locator('[data-template-id="comparison-order-regression"] .template-row-choice').click();
+  await action("select-template").click();
   const homeBadge = page.locator(".hero-title .template-comparison-label");
   await homeBadge.waitFor();
   assert.equal(await homeBadge.textContent(), "（AB 随机）");
