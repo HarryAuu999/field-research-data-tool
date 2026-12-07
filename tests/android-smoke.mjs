@@ -38,6 +38,11 @@ try {
   const viewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
   assert.ok(viewport.scrollWidth <= viewport.width, "Android 视口出现横向溢出");
 
+  const homeHeader = page.locator(".app-header");
+  const tabHeaderHeight = await homeHeader.evaluate((header) => header.offsetHeight);
+  await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 46, bottom: 0 } });
+  assert.equal(await homeHeader.evaluate((header) => header.offsetHeight), tabHeaderHeight, "浏览器标签页不应叠加顶部安全区");
+
   await page.evaluate(async () => {
     const template = {
       schemaVersion: 1,
@@ -50,7 +55,14 @@ try {
       fields: [
         { id: "name", type: "shortText", label: "姓名", required: true },
         { id: "age", type: "number", label: "年龄", required: true, integer: true },
-        { id: "choice", type: "singleChoice", label: "选择", required: true, options: [{ id: "yes", label: "是" }, { id: "no", label: "否" }] }
+        {
+          id: "choice", type: "singleChoice", label: "选择", required: true,
+          options: [
+            { id: "yes", label: "是" },
+            { id: "no", label: "否" },
+            ...Array.from({ length: 18 }, (_, index) => ({ id: `option-${index}`, label: `选项 ${index + 1}` }))
+          ]
+        }
       ]
     };
     const db = await new Promise((resolve, reject) => {
@@ -80,6 +92,31 @@ try {
   await numberInput.fill("30");
   await page.locator('[data-action="next-question"]').click();
   await page.locator(".question-title", { hasText: "选择" }).waitFor();
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 620 });
+  await page.evaluate(() => window.scrollTo(0, 340));
+  await page.waitForFunction(() => scrollY >= 300);
+  const scrollLayout = await page.evaluate(() => {
+    const header = document.querySelector(".form-header");
+    const bar = document.querySelector(".progress-block");
+    const headTop = header.getBoundingClientRect().top;
+    const progress = bar.getBoundingClientRect();
+    return {
+      headTop,
+      headerHeight: header.querySelector(".form-top-bar").offsetHeight,
+      progressTop: progress.top,
+      progressCoveredByHeader: header.contains(document.elementFromPoint(progress.x + 20, progress.y + progress.height / 2)),
+      headerCoversQuestion: header.contains(document.elementFromPoint(innerWidth / 2, 32)),
+      overflow: document.documentElement.scrollWidth > innerWidth
+    };
+  });
+  assert.equal(scrollLayout.headTop, 0, "填写导航栏应固定在顶部");
+  assert.equal(scrollLayout.headerHeight, tabHeaderHeight, "填写导航栏不应叠加顶部安全区");
+  assert.equal(scrollLayout.progressTop, tabHeaderHeight, "进度条应与导航栏一起固定");
+  assert.ok(scrollLayout.progressCoveredByHeader && scrollLayout.headerCoversQuestion, "滚动题目不应覆盖顶部栏");
+  assert.equal(scrollLayout.overflow, false, "长选项在 Android 小屏下不应横向溢出");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize(originalViewport);
   await page.locator('[data-action="select-single"][data-option="yes"]').click();
   await page.locator('[data-action="next-question"]').click();
   await page.getByText("1 份", { exact: true }).waitFor();
@@ -119,7 +156,7 @@ try {
   console.log(JSON.stringify({
     passed: true,
     device: "Pixel 7",
-    scenarios: ["manifest-icons", "responsive-home", "form-input", "record-save", "touch-swipe", "record-edit", "persistence", "xlsx-download", "offline-reload"],
+    scenarios: ["manifest-icons", "responsive-home", "browser-safe-area", "sticky-form-header", "form-input", "record-save", "touch-swipe", "record-edit", "persistence", "xlsx-download", "offline-reload"],
     installabilityErrors: installability.installabilityErrors,
     icons: manifest.icons,
     iconChecks

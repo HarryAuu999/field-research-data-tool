@@ -1,12 +1,12 @@
-const APP_VERSION = "1.5.3";
-const UPDATE_SUMMARY = "正式填写与修改记录统一使用「上一题／下一题」。";
+const APP_VERSION = "1.5.4";
+const UPDATE_SUMMARY = "修复 Android 浏览器顶部额外留白，填写长题时导航栏和进度条一起固定。";
 const CACHE_NAME = `research-notebook-${APP_VERSION}`;
 const SCOPE = new URL(self.registration.scope);
 const APP_ENTRY = new URL("index.html", SCOPE);
 const APP_ASSETS = [
   "./index.html",
-  "./styles.css?v=1.5.3",
-  "./manifest.webmanifest?v=1.5.3",
+  "./styles.css?v=1.5.4",
+  "./manifest.webmanifest?v=1.5.4",
   "./assets/App-icon2.svg",
   "./assets/icon-180.png",
   "./assets/icon-192.png",
@@ -22,18 +22,18 @@ const APP_ASSETS = [
   "./assets/trash.svg",
   "./assets/copy.svg",
   "./assets/plus.svg",
-  "./js/app.js?v=1.5.3",
-  "./js/db.js?v=1.5.3",
-  "./js/default-template.js?v=1.5.3",
-  "./js/questionnaire-editor.js?v=1.5.3",
-  "./js/questionnaire-schema.js?v=1.5.3",
-  "./js/question-reorder.js?v=1.5.3",
-  "./js/statistics.js?v=1.5.3",
-  "./js/image-range.js?v=1.5.3",
-  "./js/image-range-heatmap.js?v=1.5.3",
-  "./js/image-angle.js?v=1.5.3",
-  "./js/timed-task.js?v=1.5.3",
-  "./js/xlsx-export.js?v=1.5.3"
+  "./js/app.js?v=1.5.4",
+  "./js/db.js?v=1.5.4",
+  "./js/default-template.js?v=1.5.4",
+  "./js/questionnaire-editor.js?v=1.5.4",
+  "./js/questionnaire-schema.js?v=1.5.4",
+  "./js/question-reorder.js?v=1.5.4",
+  "./js/statistics.js?v=1.5.4",
+  "./js/image-range.js?v=1.5.4",
+  "./js/image-range-heatmap.js?v=1.5.4",
+  "./js/image-angle.js?v=1.5.4",
+  "./js/timed-task.js?v=1.5.4",
+  "./js/xlsx-export.js?v=1.5.4"
 ];
 
 async function precacheApp() {

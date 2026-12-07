@@ -14,9 +14,16 @@
   --danger-soft: #fff5f5;
   --shadow: 0 16px 36px rgba(30, 50, 61, 0.14);
   --page-gutter: clamp(16px, 5vw, 22px);
+  --top-inset: env(safe-area-inset-top, 0px);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
   background: var(--paper);
   color: var(--ink);
+}
+
+:root[data-android] { --top-inset: 0px; }
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root[data-android] { --top-inset: env(safe-area-inset-top, 0px); }
 }
 
 * { box-sizing: border-box; }
@@ -33,7 +40,7 @@ button { touch-action: manipulation; }
 #app {
   min-height: 100vh;
   min-height: 100dvh;
-  padding: max(20px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+  padding: max(20px, var(--top-inset)) 18px max(24px, env(safe-area-inset-bottom));
 }
 
 @keyframes aunote-push-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
@@ -278,7 +285,7 @@ button:disabled { opacity: 0.42; box-shadow: none; }
   z-index: 100;
   left: 12px;
   right: 12px;
-  top: max(10px, env(safe-area-inset-top));
+  top: max(10px, var(--top-inset));
   max-width: 680px;
   margin: 0 auto;
   padding: 10px 12px 10px 16px;
@@ -359,8 +366,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 
 .app-header {
-  min-height: calc(64px + env(safe-area-inset-top));
-  padding: calc(env(safe-area-inset-top) + 12px) var(--page-gutter) 0;
+  min-height: calc(64px + var(--top-inset));
+  padding: calc(var(--top-inset) + 12px) var(--page-gutter) 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -382,8 +389,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   position: sticky;
   z-index: 20;
   top: 0;
-  min-height: calc(64px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) var(--page-gutter) 0;
+  min-height: calc(64px + var(--top-inset));
+  padding: var(--top-inset) var(--page-gutter) 0;
   display: grid;
   grid-template-columns: 80px 1fr 80px;
   align-items: center;
@@ -1013,6 +1020,14 @@ button:disabled { opacity: 0.38; }
   --form-meta-size: 0.75rem;
   --form-support-ink: #4b5762;
 }
+.form-header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  flex: none;
+  background: #fff;
+}
+.form-header .form-top-bar { position: static; }
 .form-top-bar { grid-template-columns: 80px 1fr 80px; }
 .form-screen:not(.annotation-screen) .form-top-bar h1 { font-size: 1.0625rem; line-height: 1.294; }
 .form-counter { justify-self: end; color: var(--muted); font-size: 15px; }

@@ -19,8 +19,8 @@ import {
   startComparisonDraft,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.5.3";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.3";
+} from "./db.js?v=1.5.4";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.4";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -30,14 +30,14 @@ import {
   newOptionId,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.5.3";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.5.3";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.3";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.3";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.5.3";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.3";
-import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.3";
-import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.3";
+} from "./questionnaire-editor.js?v=1.5.4";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.5.4";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.4";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.4";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.5.4";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.4";
+import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.4";
+import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.4";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -51,9 +51,9 @@ import {
   ratingValue,
   scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.5.3";
+} from "./statistics.js?v=1.5.4";
 
-const APP_VERSION = "1.5.3";
+const APP_VERSION = "1.5.4";
 const TIMED_TASK_INSTRUCTIONS_INDEX = -1;
 const TIMED_TASK_INSTRUCTIONS_ID = "timedTaskInstructions";
 const TIMED_TASK_INSTRUCTIONS = "请让用户执行任务，计时，并判断结果";
@@ -64,6 +64,9 @@ const BACKUP_VERSION = 1;
 const ICON_CHEVRON_RIGHT = "./assets/chevron-right.svg";
 const ICON_TRASH = "./assets/trash.svg";
 const ICON_COPY = "./assets/copy.svg";
+const isAndroid = /\bAndroid\b/i.test(navigator.userAgent);
+document.documentElement.toggleAttribute("data-android", isAndroid);
+
 const ANALYSIS_THEMES = {
   blue: { base: "#3674d9", fill: "rgba(54, 116, 217, 0.22)" },
   orange: { base: "#c66a2b", fill: "rgba(198, 106, 43, 0.22)" }
@@ -2303,16 +2306,19 @@ function renderForm() {
   const taskItem = page.items.find(({ field }) => field.type === "timedTask");
   document.documentElement.classList.toggle("annotation-page", Boolean(annotationItem));
 
+  const header = `
+    <header class="nav-top-bar form-top-bar">
+      <button class="back-button" type="button" data-action="leave-form" aria-label="${isPreview ? "返回第一页" : isEdit ? "返回记录详情" : "返回首页"}">${backArrowHtml()}</button>
+      <h1>${isPreview ? "问卷预览模式" : isEdit ? "修改记录" : "填写问卷"}</h1>
+      <span class="form-counter">${pageIndex + 1}/${pages.length}</span>
+    </header>
+    <div class="progress-block">
+      <div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div>
+    </div>`;
+
   app.innerHTML = `
     <section class="screen form-screen ${annotationItem ? "annotation-screen" : ""}">
-      <header class="nav-top-bar form-top-bar">
-        <button class="back-button" type="button" data-action="leave-form" aria-label="${isPreview ? "返回第一页" : isEdit ? "返回记录详情" : "返回首页"}">${backArrowHtml()}</button>
-        <h1>${isPreview ? "问卷预览模式" : isEdit ? "修改记录" : "填写问卷"}</h1>
-        <span class="form-counter">${pageIndex + 1}/${pages.length}</span>
-      </header>
-      <div class="progress-block">
-        <div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div>
-      </div>
+      ${isAndroid ? `<div class="form-header">${header}</div>` : header}
       <article class="question-card ${taskItem ? "timed-task-page" : ""} ${page.items.length > 1 ? "multi-question-page" : ""} ${standaloneSection ? "standalone-section-page" : ""}">
         ${page.items.map(renderFormQuestion).join("")}
       </article>
