@@ -98,51 +98,36 @@ export async function getSetting(key, fallback = null) {
 export const setSetting = (key, value) => putOne(STORES.settings, { key, value });
 export const deleteSetting = (key) => deleteOne(STORES.settings, key);
 
-export async function saveEditedQuestionnaire(template, editorDraftKey) {
+export async function countRecords(templateKey) {
   const db = await openDatabase();
-  const transaction = db.transaction([STORES.templates, STORES.records, STORES.drafts, STORES.settings], "readwrite");
-  const done = transactionDone(transaction);
-  const templates = transaction.objectStore(STORES.templates);
-  const existing = templates.getAll();
+  const index = db.transaction(STORES.records).objectStore(STORES.records).index("templateKey");
+  return requestToPromise(index.count(templateKey));
+}
+
+// A response always belongs to the definition that was used to collect it.
+export async function saveEditedQuestionnaire(template, editorDraftKey, sourceKey = template.key) {
+  const db = await openDatabase();
+  const tx = db.transaction(Object.values(STORES), "readwrite");
+  const templates = tx.objectStore(STORES.templates);
+  const source = templates.get(sourceKey);
+  const draft = tx.objectStore(STORES.drafts).getKey(sourceKey);
+  const count = tx.objectStore(STORES.records).index("templateKey").count(sourceKey);
   let failure;
-  function abort(message) {
-    failure = new Error(message);
-    transaction.abort();
-  }
-  existing.onsuccess = () => {
-    const keys = new Set(existing.result.filter(({ id }) => id === template.id).map(({ key }) => key));
-    if (!keys.has(template.key)) {
-      abort("原问卷已经不存在");
-      return;
+  count.onsuccess = () => {
+    const original = source.result;
+    if (!original || original.id !== template.id) failure = "原问卷已经不存在";
+    else if (draft.result) failure = "这份问卷有未完成草稿，请先处理草稿后再保存修改";
+    else if (sourceKey === template.key && count.result && JSON.stringify(original.fields) !== JSON.stringify(template.fields)) {
+      failure = "已有样本，请重新保存为新版本";
     }
-    const draftKeys = transaction.objectStore(STORES.drafts).getAllKeys();
-    draftKeys.onsuccess = () => {
-      if (draftKeys.result.some((key) => keys.has(key))) {
-        abort("这份问卷有未完成草稿，请先处理草稿后再保存修改");
-        return;
-      }
-      templates.put(template);
-      const settings = transaction.objectStore(STORES.settings);
-      settings.put({ key: "currentTemplateKey", value: template.key });
-      settings.delete(editorDraftKey);
-      const index = transaction.objectStore(STORES.records).index("templateKey");
-      for (const key of keys) {
-        if (key === template.key) continue;
-        const request = index.openCursor(IDBKeyRange.only(key));
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) return;
-          cursor.update({ ...cursor.value, templateKey: template.key });
-          cursor.continue();
-        };
-      }
-    };
+    if (failure) return tx.abort();
+    if (sourceKey === template.key) templates.put(template);
+    else templates.add(template);
+    const settings = tx.objectStore(STORES.settings);
+    settings.put({ key: "currentTemplateKey", value: template.key });
+    settings.delete(editorDraftKey);
   };
-  try {
-    await done;
-  } catch (error) {
-    throw failure || error;
-  }
+  await transactionDone(tx).catch((error) => { throw failure ? new Error(failure) : error; });
   return template;
 }
 
@@ -157,57 +142,90 @@ export const getRecord = (id) => getOne(STORES.records, id);
 export const putRecord = (record) => putOne(STORES.records, record);
 export const deleteRecord = (id) => deleteOne(STORES.records, id);
 
-// Completing a new response must not leave a saved record and its old draft.
-export async function completeDraft(record, draftKey = record.templateKey) {
-  const db = await openDatabase();
-  const transaction = db.transaction([STORES.records, STORES.drafts], "readwrite");
-  const done = transactionDone(transaction);
-  try {
-    transaction.objectStore(STORES.records).put(record);
-    transaction.objectStore(STORES.drafts).delete(draftKey);
-  } catch (error) {
-    transaction.abort();
-    await done.catch(() => {});
-    throw error;
-  }
-  await done;
-  return record;
-}
 export const getDraft = (templateKey) => getOne(STORES.drafts, templateKey);
-export const putDraft = (draft) => putOne(STORES.drafts, draft);
-export const deleteDraft = (templateKey) => deleteOne(STORES.drafts, templateKey);
-
 const comparisonOrderKey = (templateId) => `comparisonNextOrder:${templateId}`;
+const conflict = "草稿已在其他页面更改，请保留当前输入并刷新后查看";
 
-export async function startComparisonDraft(templateId, draft, firstFieldIndexes) {
+// Reserve a draft and (for A/B studies) its order in one transaction.
+export async function startDraft(template, draft, firstFieldIndexes) {
   const db = await openDatabase();
-  const transaction = db.transaction([STORES.drafts, STORES.settings], "readwrite");
-  const done = transactionDone(transaction);
-  const drafts = transaction.objectStore(STORES.drafts);
-  const settings = transaction.objectStore(STORES.settings);
-  const key = comparisonOrderKey(templateId);
-  const existing = drafts.get(draft.templateKey);
-  let savedDraft;
+  const tx = db.transaction([STORES.drafts, STORES.settings, STORES.templates], "readwrite");
+  const drafts = tx.objectStore(STORES.drafts);
+  const settings = tx.objectStore(STORES.settings);
+  const key = comparisonOrderKey(template.id);
+  const source = tx.objectStore(STORES.templates).get(template.key);
+  const next = firstFieldIndexes && settings.get(key);
+  const existing = drafts.getKey(template.key);
+  const saved = { ...draft, revision: crypto.randomUUID() };
+  let failure;
   existing.onsuccess = () => {
-    savedDraft = existing.result;
-    if (savedDraft) return;
-    const next = settings.get(key);
-    next.onsuccess = () => {
-      const comparisonOrder = next.result?.value === "BA" ? "BA" : "AB";
-      savedDraft = { ...draft, comparisonOrder, currentIndex: firstFieldIndexes[comparisonOrder] };
-      drafts.put(savedDraft);
-      settings.put({ key, value: comparisonOrder === "AB" ? "BA" : "AB" });
-    };
+    if (existing.result) failure = "此问卷已有草稿，请继续填写";
+    else if (!source.result || source.result.importedAt !== template.importedAt) failure = "问卷已更改，请刷新后重试";
+    if (failure) return tx.abort();
+    if (next) {
+      const order = next.result?.value === "BA" ? "BA" : "AB";
+      saved.comparisonOrder = order;
+      saved.currentIndex = firstFieldIndexes[order];
+      settings.put({ key, value: order === "AB" ? "BA" : "AB" });
+    }
+    drafts.add(saved);
   };
-  await done;
-  return savedDraft;
+  await transactionDone(tx).catch((error) => { throw failure ? new Error(failure) : error; });
+  return saved;
+}
+
+// Compare the exact revision read by the page, including on submit and discard.
+// Legacy drafts acquire their first revision on the next successful write.
+async function changeDraft(draft, operation, record) {
+  const db = await openDatabase();
+  const stores = record ? [STORES.records, STORES.drafts] : [STORES.drafts];
+  const tx = db.transaction(stores, "readwrite");
+  const drafts = tx.objectStore(STORES.drafts);
+  const current = drafts.get(draft.templateKey);
+  const revision = crypto.randomUUID();
+  let failure;
+  current.onsuccess = () => {
+    const saved = current.result;
+    if (!saved || saved.revision !== draft.revision || saved.createdAt !== draft.createdAt) {
+      failure = new Error(conflict);
+      return tx.abort();
+    }
+    try {
+      if (operation === "save") drafts.put({ ...draft, revision });
+      else {
+        if (record) tx.objectStore(STORES.records).add(record);
+        drafts.delete(draft.templateKey);
+      }
+    } catch (error) {
+      failure = error;
+      tx.abort();
+    }
+  };
+  await transactionDone(tx).catch((error) => { throw failure || error; });
+  if (operation === "save") draft.revision = revision;
+}
+
+// Consecutive input events from one page must see its last committed revision.
+const pendingWrites = new WeakMap();
+function enqueueDraft(draft, operation, record) {
+  const previous = pendingWrites.get(draft) || Promise.resolve();
+  const next = previous.catch(() => {}).then(() => changeDraft(draft, operation, record));
+  pendingWrites.set(draft, next);
+  return next;
+}
+
+export const putDraft = (draft) => enqueueDraft(draft, "save");
+export const deleteDraft = (draft) => enqueueDraft(draft, "discard");
+export function completeDraft(record, draft) {
+  if (record.templateKey !== draft.templateKey) throw new Error("草稿与问卷版本不一致");
+  return enqueueDraft(draft, "complete", record);
 }
 
 export async function deleteTemplateCascade(templateKeys, templateId) {
   const db = await openDatabase();
   const transaction = db.transaction([STORES.templates, STORES.records, STORES.drafts, STORES.settings], "readwrite");
   const index = transaction.objectStore(STORES.records).index("templateKey");
-  transaction.objectStore(STORES.settings).delete(comparisonOrderKey(templateId));
+  if (templateId) transaction.objectStore(STORES.settings).delete(comparisonOrderKey(templateId));
   for (const key of templateKeys) {
     transaction.objectStore(STORES.templates).delete(key);
     transaction.objectStore(STORES.drafts).delete(key);

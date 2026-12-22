@@ -31,6 +31,8 @@ try {
     await row(`${template.id}@${version}`).waitFor();
   }
 
+  let navigations = 0;
+  page.on("framenavigated", frame => { if (frame === page.mainFrame()) navigations++; });
   await page.goto(process.env.AUNOTE_TEST_URL || "http://127.0.0.1:4173/");
   await page.locator(".home-screen").waitFor();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
@@ -41,6 +43,7 @@ try {
       await putTemplate(validateTemplate({ ...fixture, id: `import-fixture-${index}` }));
     }
   }, template);
+  assert.equal(navigations, 1, "首次离线接管不应刷新页面");
   await page.reload();
   await action("templates").first().click();
   await choice(pending).click();

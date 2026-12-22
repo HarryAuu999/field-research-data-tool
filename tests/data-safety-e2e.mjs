@@ -119,7 +119,7 @@ try {
     assert.deepEqual(await snapshot(page), before);
   });
 
-  await check("questionnaire overwrite rolls back with its response reassignment", async (page) => {
+  await check("questionnaire save rolls back and preserves original record versions", async (page) => {
     const result = await page.evaluate(async () => {
       const db = await import("./js/db.js");
       const current = await db.getTemplate("ear-anthropometry-survey@1.4");
@@ -131,20 +131,20 @@ try {
         createdAt: timestamp, updatedAt: timestamp });
       await db.setSetting(editorKey, { title: "修改稿" });
       const edited = { ...current, title: "覆盖后的问卷" };
-      const draft = { templateKey: previousKey, currentIndex: 0, answers: {}, createdAt: timestamp, updatedAt: timestamp };
-      await db.putDraft(draft);
+      const draft = { templateKey: current.key, currentIndex: 0, answers: {}, createdAt: timestamp, updatedAt: timestamp };
+      const saved = await db.startDraft(current, draft);
       const withDraft = await db.exportDatabaseState();
       const draftBlock = await db.saveEditedQuestionnaire(edited, editorKey).catch((error) => error.message);
       const afterDraftBlock = await db.exportDatabaseState();
-      await db.deleteDraft(previousKey);
+      await db.deleteDraft(saved);
 
       const before = await db.exportDatabaseState();
-      const update = IDBCursorWithValue.prototype.update;
+      const put = IDBObjectStore.prototype.put;
       let forcedAbort = false;
-      IDBCursorWithValue.prototype.update = function (value) {
-        const request = update.call(this, value);
-        request.addEventListener("success", () => {
-          this.source.objectStore.transaction.abort();
+      IDBObjectStore.prototype.put = function (value) {
+        const request = put.call(this, value);
+        if (this.name === "templates") request.addEventListener("success", () => {
+          this.transaction.abort();
           forcedAbort = true;
         }, { once: true });
         return request;
@@ -152,14 +152,38 @@ try {
       try {
         await db.saveEditedQuestionnaire(edited, editorKey).catch(() => {});
       } finally {
-        IDBCursorWithValue.prototype.update = update;
+        IDBObjectStore.prototype.put = put;
       }
       return { withDraft, afterDraftBlock, draftBlock, before, after: await db.exportDatabaseState(), forcedAbort };
     });
     assert.match(result.draftBlock, /未完成草稿/);
     assert.deepEqual(result.afterDraftBlock, result.withDraft);
-    assert.ok(result.forcedAbort, "没有触发样本重新关联后的事务中断");
-    assert.deepEqual(result.after, result.before, "样本重新关联失败时，应回滚问卷、样本和设置的全部写入");
+    assert.ok(result.forcedAbort, "没有触发问卷保存后的事务中断");
+    assert.deepEqual(result.after, result.before, "保存失败时应回滚问卷与设置，原样本不变");
+  });
+
+  await check("stale pages cannot replace, submit or discard another page's draft", async (page) => {
+    const result = await page.evaluate(async () => {
+      const db = await import("./js/db.js");
+      const t = await db.getTemplate("ear-anthropometry-survey@1.4");
+      const initial = { templateKey: t.key, answers: {}, createdAt: "2026-01-01" };
+      const first = await db.startDraft(t, initial);
+      const stale = await db.getDraft(t.key);
+      const rejected = (request) => request.then(() => false, () => true);
+      const collision = await rejected(db.startDraft(t, initial));
+      first.answers = { note: "first" };
+      await db.putDraft(first);
+      const update = await rejected(db.putDraft(stale));
+      const discard = await rejected(db.deleteDraft(stale));
+      const submit = await rejected(db.completeDraft({ templateKey: t.key, id: "stale" }, stale));
+      const saved = await db.getDraft(t.key);
+      await db.deleteDraft(first);
+      const newer = await db.startDraft(t, initial);
+      const late = await rejected(db.putDraft(first));
+      return { collision, update, discard, submit, late, note: saved.answers.note,
+        intact: newer.revision === (await db.getDraft(t.key)).revision, count: await db.countRecords(t.key) };
+    });
+    assert.deepEqual(result, { collision: true, update: true, discard: true, submit: true, late: true, note: "first", intact: true, count: 0 });
   });
 
   await check("failed record completion rolls back both writes; retry saves once", async (page) => {

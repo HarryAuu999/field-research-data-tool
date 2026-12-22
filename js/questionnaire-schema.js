@@ -1,6 +1,6 @@
-import { SUPPORTED_FIELD_TYPES } from "./questionnaire-editor.js?v=1.5.5";
-import { DESCRIPTIVE_STATISTICS } from "./statistics.js?v=1.5.5";
-import { angleDistribution, validateImageAngleField } from "./image-angle.js?v=1.5.5";
+import { SUPPORTED_FIELD_TYPES } from "./questionnaire-editor.js?v=1.5.6";
+import { DESCRIPTIVE_STATISTICS } from "./statistics.js?v=1.5.6";
+import { angleDistribution, validateImageAngleField } from "./image-angle.js?v=1.5.6";
 
 const ANALYSIS_TYPES = new Set(["distribution", "descriptiveDistribution", "imageRangeHeatmap", "categoricalFrequency", "angleDistribution", "pairedTTest", "timedTaskSummary", "scoreSummary"]);
 const ANALYSIS_THEMES = new Set(["blue", "orange"]);
@@ -138,7 +138,21 @@ function validateAnalysisConfig(config, fields) {
   }
 }
 
-export function validateTemplate(input, { importedAt = new Date().toISOString() } = {}) {
+// Normalize legacy numeric IDs only in the in-memory copy read from IndexedDB.
+export function normalizeStoredOptions(template) {
+  for (const field of template?.fields || []) {
+    if (field.type === "singleChoice" || field.type === "multiChoice") {
+      for (const option of field.options) if (typeof option.id === "number") option.id = String(option.id);
+    }
+  }
+  return template;
+}
+
+export function minimumEntries(field) {
+  return Math.max(field.required ? 1 : 0, field.minEntries ?? 0);
+}
+
+export function validateTemplate(input, { importedAt = new Date().toISOString(), legacy = false } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("问卷JSON的最外层必须是一个对象");
   if (input.schemaVersion !== 1) {
     const hasVersion = Object.prototype.hasOwnProperty.call(input, "schemaVersion");
@@ -183,9 +197,10 @@ export function validateTemplate(input, { importedAt = new Date().toISOString() 
       if (!Array.isArray(field.options) || field.options.length === 0) throw new Error(`题目 ${field.label} 缺少选项`);
       const optionIds = new Set();
       for (const option of field.options) {
-        if (!option.id || !option.label) throw new Error(`题目 ${field.label} 存在无效选项`);
-        if (optionIds.has(option.id)) throw new Error(`题目 ${field.label} 的选项ID重复`);
-        optionIds.add(option.id);
+        if (!legacy && (typeof option?.id !== "string" || !option.id.trim())) throw new Error(`题目 ${field.label} 的选项ID必须是非空字符串`);
+        if (!option?.id || !option.label) throw new Error(`题目 ${field.label} 存在无效选项`);
+        if (optionIds.has(String(option.id))) throw new Error(`题目 ${field.label} 的选项ID重复`);
+        optionIds.add(String(option.id));
       }
     }
 
@@ -193,11 +208,19 @@ export function validateTemplate(input, { importedAt = new Date().toISOString() 
       throw new Error(`评分题 ${field.label} 的分值范围无效`);
     }
 
+    if (!legacy && field.type === "rating" && field.unknownOption !== undefined) {
+      const { id, label } = field.unknownOption || {};
+      if (typeof id !== "string" || !id.trim() || Number.isFinite(Number(id)) || typeof label !== "string" || !label.trim()) {
+        throw new Error(`评分题 ${field.label} 的无法判断选项需要非数字字符串ID和名称`);
+      }
+    }
+
     if (field.type === "repeatedNumber") {
       if (!Number.isInteger(field.repeatCount) || field.repeatCount < 2 || field.repeatCount > 10) {
         throw new Error(`重复数字题 ${field.label} 的填写次数必须是2至10`);
       }
-      const minEntries = field.minEntries ?? (field.required ? 1 : 0);
+      if (!legacy && field.required && field.minEntries === 0) throw new Error(`必填题 ${field.label} 最少填写数量不能为0`);
+      const minEntries = field.minEntries ?? minimumEntries(field);
       if (!Number.isInteger(minEntries) || minEntries < 0 || minEntries > field.repeatCount) {
         throw new Error(`重复数字题 ${field.label} 的最少填写数量无效`);
       }

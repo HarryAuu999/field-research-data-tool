@@ -236,7 +236,7 @@ await recordedPage.evaluate(async () => {
   });
 });
 await recordedPage.reload({ waitUntil: "networkidle" });
-await recordedPage.getByText("1 份", { exact: true }).waitFor();
+await recordedPage.getByText("0 份", { exact: true }).waitFor();
 await recordedPage.locator('[data-action="templates"]').first().click();
 await recordedPage.locator('[data-action="open-template"][data-key="ear-anthropometry-survey@1.4"]').click();
 await recordedPage.getByRole("heading", { name: "问卷概览&编辑", exact: true }).waitFor();
@@ -270,7 +270,7 @@ assert(savedQuestionnaire && !savedQuestionnaire.fields.some((field) => field.id
 assert(recordedData.templates.filter((item) => item.id === savedQuestionnaire.id).length === 2, "保存额外创建了问卷版本");
 assert(await recordedPage.locator(".overview-versions").count() === 0, "问卷概览仍提供版本选择");
 const oldRecord = recordedData.records.find((item) => item.id === "existing-record");
-assert(recordedData.records.length === 1 && oldRecord?.templateKey === savedQuestionnaire.key, "旧样本没有继续归属当前问卷");
+assert(recordedData.records.length === 1 && oldRecord?.templateKey === "ear-anthropometry-survey@1.3", "旧样本被跨版本重新关联");
 assert(oldRecord.recordNumber === "R-EXISTING" && oldRecord.createdAt === "2026-09-01T00:00:00.000Z"
   && oldRecord.updatedAt === "2026-09-02T00:00:00.000Z", "保存问卷修改了样本编号或时间");
 assert(oldRecord.answers.name.value === "旧版参与者" && oldRecord.answers.preferenceReason === "旧版本答案", "保存问卷修改了旧样本原答案");
@@ -315,7 +315,8 @@ assert(await multilineBackground.innerText() === "第一行背景\n第二行背�
 assert(await multilineBackground.evaluate((element) => getComputedStyle(element).whiteSpace) === "pre-line", "首页问卷背景没有启用换行显示");
 await recordedPage.locator('[data-action="templates"]').first().click();
 await recordedPage.locator('[data-action="open-template"][data-key="ear-anthropometry-survey@1.4"]').click();
-await recordedPage.locator('[data-action="select-template"][data-key="ear-anthropometry-survey@1.4"]').waitFor();
+await recordedPage.locator("[data-template-version]").selectOption("ear-anthropometry-survey@1.3");
+await recordedPage.locator('[data-action="select-template"][data-key="ear-anthropometry-survey@1.3"]').waitFor();
 await recordedPage.getByRole("button", { name: "选择此问卷", exact: true }).click();
 await recordedPage.getByText("1 份", { exact: true }).waitFor();
 const downloadPromise = recordedPage.waitForEvent("download");
@@ -325,7 +326,21 @@ await download.saveAs("test-results/editor-saved-questionnaire.xlsx");
 const workbook = await JSZip.loadAsync(await fs.readFile("test-results/editor-saved-questionnaire.xlsx"));
 const responses = await workbook.file("xl/worksheets/sheet1.xml").async("string");
 assert(responses.includes("R-EXISTING") && responses.includes("旧版参与者"), "当前问卷的 Excel 缺少旧样本和保留的答案");
-assert(!responses.includes("偏好原因") && !responses.includes("旧版本答案"), "Excel 没有按当前问卷的题目导出");
+assert(responses.includes("旧版本答案"), "旧版 Excel 没有保留旧版定义与答案");
+
+await recordedPage.locator('[data-action="templates"]').first().click();
+await recordedPage.locator('[data-action="open-template"][data-key="ear-anthropometry-survey@1.4"]').click();
+await recordedPage.locator("[data-template-version]").selectOption("ear-anthropometry-survey@1.3");
+await recordedPage.locator('[data-action="select-template"][data-key="ear-anthropometry-survey@1.3"]').waitFor();
+await recordedPage.locator('[data-editor-field-id="preferenceReason"] [data-action="delete-overview-question"]').evaluate(button => button.click());
+await confirm(recordedPage, "删除问题");
+await recordedPage.getByRole("button", { name: "保存问卷", exact: true }).click();
+await confirm(recordedPage, "保存新版本");
+await recordedPage.locator('[data-action="select-template"][data-key="ear-anthropometry-survey@1.5"]').waitFor();
+const afterFork = await databaseSnapshot(recordedPage);
+assert(afterFork.templates.find(t => t.version === "1.3").fields.some(f => f.id === "preferenceReason"), "修改覆盖了原始定义");
+assert(!afterFork.templates.find(t => t.version === "1.5").fields.some(f => f.id === "preferenceReason"), "新版本未应用修改");
+assert(afterFork.records[0].templateKey === "ear-anthropometry-survey@1.3", "样本被迁移");
 
 await recordedContext.close();
 

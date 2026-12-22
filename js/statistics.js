@@ -249,13 +249,18 @@ export function categoricalFrequencies(field, records) {
         ...(field.unknownOption ? [{ id: field.unknownOption.id, label: field.unknownOption.label }] : [])
       ]
     : (field.options || []).map((option) => ({ id: option.id, label: option.label }));
-  const counts = new Map(options.map((option) => [String(option.id), 0]));
+  // A legacy unknown option may have the same text as a numeric score.
+  const unknown = Symbol("unknown");
+  const optionKey = (option, index) => field.type === "rating" && index > field.max - field.min
+    ? unknown : String(option.id);
+  const counts = new Map(options.map((option, index) => [optionKey(option, index), 0]));
   let respondentCount = 0;
   for (const record of records) {
     const answer = record.answers?.[field.id];
     let selected = [];
     if (field.type === "rating") {
-      if (answer !== "" && answer !== null && answer !== undefined) selected = [String(answer)];
+      if (field.unknownOption && answer === field.unknownOption.id) selected = [unknown];
+      else if (answer !== "" && answer !== null && answer !== undefined) selected = [String(answer)];
     } else if (field.type === "singleChoice") {
       const value = answer && typeof answer === "object" ? answer.value : answer;
       if (value !== "" && value !== null && value !== undefined) selected = [String(value)];
@@ -270,10 +275,10 @@ export function categoricalFrequencies(field, records) {
   return {
     respondentCount,
     multiple: field.type === "multiChoice",
-    options: options.map((option) => ({
+    options: options.map((option, index) => ({
       ...option,
-      count: counts.get(String(option.id)),
-      percentage: respondentCount ? counts.get(String(option.id)) / respondentCount * 100 : 0
+      count: counts.get(optionKey(option, index)),
+      percentage: respondentCount ? counts.get(optionKey(option, index)) / respondentCount * 100 : 0
     }))
   };
 }

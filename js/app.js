@@ -1,5 +1,6 @@
 import {
   completeDraft,
+  countRecords,
   deleteSetting,
   deleteDraft,
   deleteRecord,
@@ -16,11 +17,11 @@ import {
   putRecord,
   putTemplate,
   saveEditedQuestionnaire,
-  startComparisonDraft,
+  startDraft,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.5.5";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE, templateKey } from "./default-template.js?v=1.5.5";
+} from "./db.js?v=1.5.6";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE } from "./default-template.js?v=1.5.6";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -28,16 +29,19 @@ import {
   fieldTypeName,
   makeQuestion,
   newOptionId,
+  nextQuestionnaireVersion,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.5.5";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.5.5";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.5";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.5";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.5.5";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml, imageAngleValidation, isImageAngleValue } from "./image-angle.js?v=1.5.5";
-import { comparisonPageVariant, groupQuestionnairePages, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.5";
-import { bindTimedTask, formatTaskClock, timedTaskDuration, timedTaskResultLabel, timedTaskValidation } from "./timed-task.js?v=1.5.5";
+} from "./questionnaire-editor.js?v=1.5.6";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.5.6";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.6";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.6";
+import { comparisonOrderLabel, fieldValidation, formatAnswer, repeatedStats, validRepeatedValues } from "./answers.js?v=1.5.6";
+import { responseSheets } from "./response-export.js?v=1.5.6";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.5.6";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml } from "./image-angle.js?v=1.5.6";
+import { comparisonPageVariant, groupQuestionnairePages, minimumEntries, normalizeStoredOptions, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.6";
+import { bindTimedTask, timedTaskDuration, timedTaskResultLabel } from "./timed-task.js?v=1.5.6";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -46,14 +50,12 @@ import {
   pairedTTest,
   formatStatistic,
   histogramBins,
-  numericValue,
   quantile,
-  ratingValue,
   scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.5.5";
+} from "./statistics.js?v=1.5.6";
 
-const APP_VERSION = "1.5.5";
+const APP_VERSION = "1.5.6";
 const TIMED_TASK_INSTRUCTIONS_INDEX = -1;
 const TIMED_TASK_INSTRUCTIONS_ID = "timedTaskInstructions";
 const TIMED_TASK_INSTRUCTIONS = "请让用户执行任务，计时，并判断结果";
@@ -262,23 +264,10 @@ async function seedDefaultTemplate() {
   await setSetting("builtInTemplateSeedRevision", completedSeedRevision);
 }
 
-function questionnaireKeys(template) {
-  return [...new Set([template.key, ...state.templates.filter(({ id }) => id === template.id).map(({ key }) => key)])];
-}
-
-async function questionnaireRecords(template) {
-  const lists = await Promise.all(questionnaireKeys(template).map(getRecords));
-  return lists.flat().sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-}
-
-async function questionnaireDrafts(template) {
-  return (await Promise.all(questionnaireKeys(template).map(getDraft))).filter(Boolean);
-}
-
 async function refreshContext() {
-  state.templates = await getTemplates();
+  state.templates = (await getTemplates()).map(normalizeStoredOptions);
   const currentKey = await getSetting("currentTemplateKey", "");
-  let current = currentKey ? await getTemplate(currentKey) : null;
+  let current = state.templates.find((entry) => entry.key === currentKey) || null;
 
   if (!current && currentKey !== null) {
     current = state.templates[0] || null;
@@ -287,9 +276,9 @@ async function refreshContext() {
 
   state.currentTemplate = current || null;
   if (state.currentTemplate) {
-    const [records, drafts] = await Promise.all([questionnaireRecords(current), questionnaireDrafts(current)]);
+    const [records, draft] = await Promise.all([getRecords(current.key), getDraft(current.key)]);
     state.records = records;
-    state.draft = drafts[0] || null;
+    state.draft = draft || null;
   } else {
     state.records = [];
     state.draft = null;
@@ -297,7 +286,7 @@ async function refreshContext() {
 }
 
 async function loadTemplateCounts() {
-  const pairs = await Promise.all(state.templates.map(async (template) => [template.key, (await getRecords(template.key)).length]));
+  const pairs = await Promise.all(state.templates.map(async (template) => [template.key, await countRecords(template.key)]));
   state.templateCounts = Object.fromEntries(pairs);
 }
 
@@ -443,6 +432,7 @@ function renderHome() {
     ? `<span class="hero-draft-detail">上次编辑：${escapeHtml(formatDateTime(state.draft.updatedAt))} · 已填写至第 ${draftProgress}</span>`
     : "";
   const currentAnalysis = analysisConfigs(state.currentTemplate).length > 0;
+  const multipleVersions = state.templates.some(({ id, key }) => id === state.currentTemplate.id && key !== state.currentTemplate.key);
 
   app.innerHTML = `
     <section class="screen home-screen">
@@ -462,7 +452,7 @@ function renderHome() {
             </button>
             <div class="home-list">
               <button class="count-link" type="button" data-action="records">
-                <span>已记录样本</span>
+                <span>已记录样本${multipleVersions ? ` · V${escapeHtml(state.currentTemplate.version)}` : ""}</span>
                 <span class="count-value">${state.records.length} 份</span>
                 <img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />
               </button>
@@ -539,7 +529,7 @@ function renderTemplates() {
           <button class="template-row-choice" type="button" data-action="highlight-template" data-key="${escapeHtml(template.key)}" ${isCurrent ? 'aria-current="true"' : ""}>
             <span class="template-copy">
               <span class="template-name">${templateTitleHtml(template)} <small>V${escapeHtml(template.version)}</small></span>
-              <span class="template-meta"><span>${count}份记录</span><span data-template-selection-version hidden></span></span>
+              <span class="template-meta"><span>${versions.length > 1 ? "各版本共 " : ""}${count}份记录</span><span data-template-selection-version hidden></span></span>
             </span>
             ${isCurrent ? `<span class="template-current-status">${escapeHtml(currentLabel)}</span>` : ""}
           </button>
@@ -592,7 +582,13 @@ function renderTemplateOverview() {
   const editing = state.editorSourceKey === sourceTemplate.key && state.editorTemplate;
   const template = editing ? state.editorTemplate : sourceTemplate;
   const isCurrent = sourceTemplate.key === state.currentTemplate?.key;
-  const count = questionnaireKeys(sourceTemplate).reduce((total, key) => total + (state.templateCounts[key] ?? 0), 0);
+  const count = state.templateCounts[sourceTemplate.key] ?? 0;
+  const versions = state.templates.filter(({ id }) => id === template.id).sort(newestTemplateFirst);
+  const versionPicker = versions.length > 1 ? `
+    <label class="analysis-sample-picker">问卷版本
+      <select data-template-version>${versions.map((entry) =>
+        `<option value="${escapeHtml(entry.key)}" ${entry.key === sourceTemplate.key ? "selected" : ""}>V${escapeHtml(entry.version)}（${state.templateCounts[entry.key] ?? 0} 份记录）</option>`).join("")}</select>
+    </label>` : "";
   const config = analysisConfigs(template).length > 0;
   let questionNumber = 0;
   const questions = template.fields.map((field, fieldIndex) => {
@@ -608,7 +604,7 @@ function renderTemplateOverview() {
     const options = ["singleChoice", "multiChoice"].includes(field.type)
       ? `<p class="overview-options">${field.options.map((option) => escapeHtml(option.label)).join(" · ")}</p>`
       : "";
-    const repeat = field.type === "repeatedNumber" ? ` · 可填写${field.minEntries || 1}至${field.repeatCount}次` : "";
+    const repeat = field.type === "repeatedNumber" ? ` · 可填写${minimumEntries(field)}至${field.repeatCount}次` : "";
     return `${rowStart}
       <button class="swipe-content overview-question overview-edit-target" type="button" aria-label="${editable ? "编辑" : "查看"}${escapeHtml(field.label)}${field.required ? "，必填" : ""}${editing ? "，长按可以调整顺序" : ""}">
         <div class="overview-question-heading"><span>Q${field.questionNumber || questionNumber}. ${questionLabelHtml(field)}${field.required ? ' <span class="overview-required" aria-hidden="true">*</span>' : ""}</span>${chevron}</div>
@@ -633,6 +629,7 @@ function renderTemplateOverview() {
     <section class="screen template-overview-screen">
       ${pageHeader("问卷概览&编辑", "leave-template-overview")}
       <div class="page-content template-overview-content">
+        ${versionPicker}
         <div class="overview-summary">
           <button class="overview-summary-edit overview-edit-target" type="button" data-action="${editing ? "open-editor-meta" : "edit-template-meta"}" data-key="${escapeHtml(sourceTemplate.key)}" aria-label="打开问卷标题和背景信息进行编辑">
             <div class="overview-title-row"><h2>${templateTitleHtml(template)}</h2><span>V${escapeHtml(template.version)}</span></div>
@@ -696,10 +693,9 @@ function clearTemplateEditorState() {
 }
 
 async function beginTemplateEditor(key, destination = "templateOverview", questionIndex = null) {
-  const template = await getTemplate(key);
+  const template = normalizeStoredOptions(await getTemplate(key));
   if (!template) return;
-  const formDrafts = await questionnaireDrafts(template);
-  if (formDrafts.length) {
+  if (await getDraft(template.key)) {
     showToast("这份问卷还有未完成草稿，请先完成或废弃草稿");
     return;
   }
@@ -716,7 +712,7 @@ async function beginTemplateEditor(key, destination = "templateOverview", questi
 }
 
 async function duplicateQuestionnaire(key) {
-  const source = await getTemplate(key);
+  const source = normalizeStoredOptions(await getTemplate(key));
   if (!source) return;
   const copy = validateTemplate(duplicateTemplate(source, analysisConfig(source)));
   await putTemplate(copy);
@@ -792,7 +788,7 @@ function questionSpecificEditorHtml(field) {
     return `
       <div class="editor-two-columns">
         <label class="editor-field"><span>最多填写次数</span><input type="number" min="2" max="10" inputmode="numeric" data-field-repeat-count value="${field.repeatCount || 3}" /></label>
-        <label class="editor-field"><span>最少填写数量</span><input type="number" min="0" max="10" inputmode="numeric" data-field-min-entries value="${field.minEntries ?? 1}" /></label>
+        <label class="editor-field"><span>最少填写数量</span><input type="number" min="${field.required ? 1 : 0}" max="${field.repeatCount}" inputmode="numeric" data-field-min-entries value="${minimumEntries(field)}" /></label>
       </div>
       <div class="editor-two-columns">
         <label class="editor-field"><span>单位</span><input type="text" data-field-unit value="${escapeHtml(field.unit || "")}" /></label>
@@ -895,6 +891,7 @@ function captureQuestionEditor() {
   if (field.type === "repeatedNumber") {
     field.repeatCount = Number(value("[data-field-repeat-count]"));
     field.minEntries = Number(value("[data-field-min-entries]"));
+    if (field.required && field.minEntries === 0) field.minEntries = 1;
   }
   if (["singleChoice", "multiChoice"].includes(field.type)) {
     field.options = [...app.querySelectorAll("[data-editor-option]")].map((element, index) => {
@@ -965,15 +962,29 @@ function resetQuestionEditSession() {
 
 async function saveTemplateEditor() {
   if (!state.editorTemplate || !state.editorSourceKey) return;
-  const source = await getTemplate(state.editorSourceKey);
+  const source = normalizeStoredOptions(await getTemplate(state.editorSourceKey));
   if (!source) throw new Error("原问卷已经不存在");
+  const changesFields = JSON.stringify(source.fields) !== JSON.stringify(state.editorTemplate.fields);
+  let version = source.version;
+  if (changesFields && await countRecords(source.key)) {
+    version = nextQuestionnaireVersion(version);
+    while (await getTemplate(`${source.id}@${version}`)) {
+      const next = nextQuestionnaireVersion(version);
+      version = next === version ? `${version}.1` : next;
+    }
+    if (!(await showConfirm({
+      title: "保存为新版本？",
+      message: `原样本保留在 V${source.version}，新版本 V${version} 从零开始采集。可在问卷概览中切换版本。`,
+      confirmLabel: "保存新版本"
+    }))) return;
+  }
   const candidate = validateTemplate({
     ...deepClone(state.editorTemplate),
     id: source.id,
-    version: source.version,
+    version,
     importedAt: nowIso()
   });
-  await saveEditedQuestionnaire(candidate, editorDraftSettingKey(source.key));
+  await saveEditedQuestionnaire(candidate, editorDraftSettingKey(source.key), source.key);
   clearTemplateEditorState();
   await refreshContext();
   await loadTemplateCounts();
@@ -984,7 +995,7 @@ async function saveTemplateEditor() {
 
 async function saveTemplateEditorCopy() {
   if (!state.editorTemplate || !state.editorSourceKey) return;
-  const source = await getTemplate(state.editorSourceKey);
+  const source = normalizeStoredOptions(await getTemplate(state.editorSourceKey));
   if (!source) throw new Error("原问卷已经不存在");
   const candidate = validateTemplate({
     ...duplicateTemplate(state.editorTemplate, analysisConfig(state.editorTemplate)),
@@ -1175,7 +1186,7 @@ async function deleteOverviewQuestion(key, index) {
   }
   const confirmed = await showConfirm({
     title: "删除该问题？",
-    message: `保存问卷后，记录详情与 Excel 将按更新后的题目展示。完整备份会保留“${field.label}”的原答案。`,
+    message: `将从修改稿移除“${field.label}”。如有已保存的样本，原问卷及样本会保留。`,
     confirmLabel: "删除问题"
   });
   if (!confirmed) return;
@@ -1202,7 +1213,7 @@ async function deleteEditorQuestion() {
   }
   const confirmed = await showConfirm({
     title: "删除该问题？",
-    message: `保存问卷后，记录详情与 Excel 将按更新后的题目展示。完整备份会保留“${field.label}”的原答案。`,
+    message: `将从修改稿移除“${field.label}”。如有已保存的样本，原问卷及样本会保留。`,
     confirmLabel: "删除问题"
   });
   if (!confirmed) return;
@@ -1267,7 +1278,7 @@ function renderRecords() {
 
 function renderRecordDetail() {
   const record = state.selectedRecord;
-  if (!record) {
+  if (!record || record.templateKey !== state.currentTemplate?.key) {
     state.view = "records";
     renderRecords();
     return;
@@ -1326,54 +1337,6 @@ function renderNumberField(field, answer) {
       <input class="number-input" data-field-input type="text" inputmode="${field.integer ? "numeric" : "decimal"}" autocomplete="off" value="${escapeHtml(answer ?? "")}" placeholder="${escapeHtml(field.placeholder || "")}" />
       ${field.unit ? `<span class="unit-label">${escapeHtml(field.unit)}</span>` : ""}
     </div>`;
-}
-
-function validRepeatedValues(answer) {
-  return (Array.isArray(answer) ? answer : [])
-    .map((value) => String(value ?? "").trim())
-    .filter((value) => /^(?:\d+|\d*\.\d+)$/.test(value));
-}
-
-function parseDecimal(value) {
-  const [whole, fraction = ""] = String(value).split(".");
-  return { integer: BigInt(`${whole || "0"}${fraction}`), scale: fraction.length };
-}
-
-function formatScaledInteger(integer, scale) {
-  const negative = integer < 0n;
-  let digits = String(negative ? -integer : integer).padStart(scale + 1, "0");
-  if (scale) {
-    digits = `${digits.slice(0, -scale)}.${digits.slice(-scale)}`.replace(/0+$/, "").replace(/\.$/, "");
-  }
-  if (!digits) digits = "0";
-  return `${negative ? "-" : ""}${digits}`;
-}
-
-function repeatedStats(answer) {
-  const values = validRepeatedValues(answer);
-  if (!values.length) return { count: 0, mean: "", range: "" };
-  const parsed = values.map(parseDecimal);
-  const scale = Math.max(...parsed.map((value) => value.scale));
-  const scaled = parsed.map((value) => value.integer * (10n ** BigInt(scale - value.scale)));
-  const sum = scaled.reduce((total, value) => total + value, 0n);
-
-  let mean;
-  if (values.length === 1) {
-    mean = formatScaledInteger(sum, scale);
-  } else {
-    const extraScale = 4;
-    const divisor = BigInt(values.length);
-    const scaledSum = sum * (10n ** BigInt(extraScale));
-    let quotient = scaledSum / divisor;
-    const remainder = scaledSum % divisor;
-    if (remainder * 2n >= divisor) quotient += 1n;
-    mean = formatScaledInteger(quotient, scale + extraScale);
-  }
-
-  const range = values.length > 1
-    ? formatScaledInteger(scaled.reduce((max, value) => value > max ? value : max) - scaled.reduce((min, value) => value < min ? value : min), scale)
-    : "";
-  return { count: values.length, mean, range };
 }
 
 function repeatedSummaryHtml(field, answer) {
@@ -1945,7 +1908,7 @@ function renderRepeatedNumberField(field, answer) {
     <div class="repeated-number-field">
       ${values.map((value, index) => `
         <label class="repeated-input-row">
-          <span class="repeated-input-label">第${index + 1}次${index === 0 ? "" : "（选填）"}</span>
+          <span class="repeated-input-label">第${index + 1}次${field.required && index < minimumEntries(field) ? "" : "（选填）"}</span>
           <span class="input-with-unit">
             <input class="number-input" data-repeat-input="${index}" type="text" inputmode="${field.integer ? "numeric" : "decimal"}" autocomplete="off" value="${escapeHtml(value)}" placeholder="${escapeHtml(field.placeholder || "")}" />
             ${field.unit ? `<span class="unit-label">${escapeHtml(field.unit)}</span>` : ""}
@@ -1983,7 +1946,7 @@ function renderRating(field, answer, fieldIndex = state.formIndex) {
     <div class="rating-grid">
       ${values.map((value) => `<button class="rating-button ${answer === value ? "selected" : ""}" type="button" data-action="select-rating" data-field-index="${fieldIndex}" data-value="${value}"><strong>${value}</strong></button>`).join("")}
     </div>
-    ${field.unknownOption ? `<button class="choice-button unknown-button ${answer === field.unknownOption.id ? "selected" : ""}" type="button" data-action="select-rating" data-field-index="${fieldIndex}" data-value="${escapeHtml(field.unknownOption.id)}">${escapeHtml(field.unknownOption.label)}</button>` : ""}`;
+    ${field.unknownOption ? `<button class="choice-button unknown-button ${answer === field.unknownOption.id ? "selected" : ""}" type="button" data-action="select-rating" data-unknown-rating data-field-index="${fieldIndex}" data-value="${escapeHtml(field.unknownOption.id)}">${escapeHtml(field.unknownOption.label)}</button>` : ""}`;
 }
 
 function questionDescriptionHtml(field, answer) {
@@ -2020,10 +1983,6 @@ function renderFieldControl(field, answer, fieldIndex = state.formIndex) {
     case "section": return `<div class="card">${escapeHtml(field.description || "")}</div>`;
     default: return "";
   }
-}
-
-function comparisonOrderLabel(order) {
-  return order === "AB" ? "A→B" : order === "BA" ? "B→A" : "";
 }
 
 function addTimedTaskInstructions(pages) {
@@ -2205,18 +2164,18 @@ function bindImageRange(field, fieldIndex) {
     active = null;
     if (hit.hasPointerCapture(event.pointerId)) hit.releasePointerCapture(event.pointerId);
     updateMasks();
-    void persistDraft();
+    persistDraft().catch(reportDraftError);
   };
   hit.addEventListener("pointerup", endStroke);
   hit.addEventListener("pointercancel", endStroke);
-  workspace.querySelector("[data-annotation-undo]").addEventListener("click", () => { answer.strokes.pop(); updateMasks(); void persistDraft(); });
+  workspace.querySelector("[data-annotation-undo]").addEventListener("click", () => { answer.strokes.pop(); updateMasks(); persistDraft().catch(reportDraftError); });
   workspace.querySelector("[data-annotation-clear]").addEventListener("click", async () => {
     if (!answer.strokes.length) return;
     const confirmed = await showConfirm({ title: "清除本页标记？", message: "这张图片的所有标记（包括两个疼痛等级）都会清除，其他图片不受影响。", confirmLabel: "全部清除" });
     if (!confirmed) return;
     answer.strokes = [];
     updateMasks();
-    void persistDraft();
+    persistDraft().catch(reportDraftError);
   });
 }
 
@@ -2338,7 +2297,7 @@ function renderForm() {
     const field = annotationItem.field;
     bindImageAngle(app, field, (value) => {
       state.draft.answers[field.id] = value;
-      persistDraft().catch(console.error);
+      persistDraft().catch(reportDraftError);
     });
   }
   if (taskItem) {
@@ -2346,10 +2305,7 @@ function renderForm() {
     state.timedTask = bindTimedTask(app.querySelector(".timed-task"), getFieldAnswer(field), {
       save(answer) {
         state.draft.answers[field.id] = answer;
-        persistDraft().catch((error) => {
-          console.error(error);
-          showToast("无法保存计时草稿");
-        });
+        persistDraft().catch(reportDraftError);
       },
       confirmReset: () => showConfirm({
         title: "复位计时？",
@@ -2399,16 +2355,24 @@ async function startNewForm() {
     createdAt: timestamp,
     updatedAt: timestamp
   };
-  if (template.comparisonOrder === "alternate") {
-    const firstFieldIndexes = Object.fromEntries(["AB", "BA"].map((order) =>
-      [order, formPages(template.fields, order)[0].items[0].fieldIndex]));
-    state.draft = await startComparisonDraft(template.id, draft, firstFieldIndexes);
-  } else {
-    state.draft = await putDraft(draft);
+  const firstFieldIndexes = template.comparisonOrder === "alternate"
+    ? Object.fromEntries(["AB", "BA"].map((order) => [order, formPages(template.fields, order)[0].items[0].fieldIndex]))
+    : null;
+  try {
+    state.draft = await startDraft(template, draft, firstFieldIndexes);
+  } catch (error) {
+    await refreshContext();
+    render();
+    throw error;
   }
   state.formIndex = state.draft.currentIndex;
   state.view = "form";
   render();
+}
+
+function reportDraftError(error) {
+  console.error(error);
+  showToast(error?.message || "无法保存草稿", 4500);
 }
 
 async function persistDraft() {
@@ -2502,65 +2466,6 @@ function captureCurrentField() {
   captureFieldAt(state.formIndex);
 }
 
-function fieldValidation(field, answer) {
-  if (field.type === "section") return "";
-  if (field.type === "imageAngle") return imageAngleValidation(field, answer);
-  if (field.type === "timedTask") return timedTaskValidation(field, answer);
-  const isBlankString = (value) => typeof value !== "string" || !value.trim();
-  if (field.type === "imageRange" && field.required && imageRangeStrokes(answer).length === 0) return `请标注“${field.label}”`;
-
-  if (["shortText", "longText"].includes(field.type)) {
-    if (field.allowAnonymous && answer?.anonymous) return "";
-    if (field.required && isBlankString(field.allowAnonymous ? answer?.value : answer)) return `请填写“${field.label}”`;
-  }
-
-  if (field.type === "number") {
-    const value = String(answer ?? "").trim();
-    if (!value && field.required) return `请填写“${field.label}”`;
-    if (value) {
-      const pattern = field.integer ? /^\d+$/ : /^(?:\d+|\d*\.\d+)$/;
-      if (!pattern.test(value)) return field.integer ? "请输入有效的整数" : "请输入有效数字，可以包含小数点";
-    }
-  }
-
-
-  if (field.type === "repeatedNumber") {
-    const values = Array.from({ length: field.repeatCount }, (_, index) => String(Array.isArray(answer) ? answer[index] ?? "" : "").trim());
-    const entered = values.filter(Boolean);
-    const minEntries = field.minEntries ?? (field.required ? 1 : 0);
-    if (entered.length < minEntries) return `请至少填写${minEntries}次“${field.label}”`;
-    for (const value of entered) {
-      const pattern = field.integer ? /^\d+$/ : /^(?:\d+|\d*\.\d+)$/;
-      if (!pattern.test(value)) return field.integer ? "请输入有效的整数" : "请输入有效数字，可以包含小数点";
-    }
-    const lastEnteredIndex = values.reduce((last, value, index) => value ? index : last, -1);
-    if (values.slice(0, lastEnteredIndex + 1).some((value) => !value)) return "请按顺序填写测量数据，不要跳过中间一次";
-  }
-
-  if (field.type === "singleChoice") {
-    if (field.required && !answer?.value) return `请选择“${field.label}”`;
-    if (answer?.value) {
-      const option = field.options.find((item) => item.id === answer.value);
-      if (!option && field.id === state.currentTemplate.sampleGroupField) return `请重新选择“${field.label}”`;
-      if (option?.textInput?.required && !String(answer.otherText || "").trim()) return option.textInput.label || "请填写其他说明";
-    }
-  }
-
-  if (field.type === "multiChoice") {
-    const values = Array.isArray(answer?.values) ? answer.values : [];
-    if (field.required && values.length === 0) return `请至少选择一项“${field.label}”`;
-    for (const value of values) {
-      const option = field.options.find((item) => item.id === value);
-      if (option?.textInput?.required && !String(answer?.otherTextById?.[value] || "").trim()) return option.textInput.label || "请填写其他说明";
-    }
-  }
-
-  if (field.type === "rating" && field.required && (answer === "" || answer === null || answer === undefined)) {
-    return `请选择“${field.label}”`;
-  }
-  return "";
-}
-
 function showValidation(message, fieldIndex = state.formIndex) {
   const element = document.querySelector(`[data-validation-for="${fieldIndex}"]`);
   if (element) element.textContent = message;
@@ -2630,7 +2535,7 @@ async function completeRecord() {
     ...(state.draft.comparisonOrder ? { comparisonOrder: state.draft.comparisonOrder } : {}),
     createdAt: timestamp,
     updatedAt: timestamp
-  }, state.draft.templateKey);
+  }, state.draft);
   showToast("记录已保存");
 
   state.draft = null;
@@ -2644,144 +2549,9 @@ function makeRecordNumber(id) {
   return `R-${date}-${id.slice(0, 8).toUpperCase()}`;
 }
 
-function formatAnswer(field, answer, options = {}) {
-  if (field.type === "timedTask") {
-    const duration = timedTaskDuration(answer);
-    return [duration === null ? "" : formatTaskClock(duration), timedTaskResultLabel(answer), answer?.notes].filter(Boolean).join(" · ");
-  }
-  if (answer === null || answer === undefined || answer === "") return "";
-  if (field.type === "imageAngle") return isImageAngleValue(field, answer) ? `${answer}${options.forExport ? "" : "°"}` : "";
-  if (field.type === "imageRange") return imageRangeStrokes(answer).length ? `已标注（${imageRangeStrokes(answer).length}笔）` : "";
-  if (["shortText", "longText"].includes(field.type)) {
-    if (field.allowAnonymous && typeof answer === "object") return answer.anonymous ? "匿名" : String(answer.value || "");
-    return String(answer);
-  }
-  if (field.type === "number") return String(answer);
-  if (field.type === "repeatedNumber") {
-    const values = (Array.isArray(answer) ? answer : []).map((value) => String(value ?? "").trim()).filter(Boolean);
-    if (!values.length) return "";
-    const stats = repeatedStats(values);
-    const unit = field.unit ? ` ${field.unit}` : "";
-    const parts = values.map((value, index) => `第${index + 1}次：${value}${unit}`);
-    parts.push(`平均值：${stats.mean}${unit}`);
-    if (stats.range) parts.push(`最大差值：${stats.range}${unit}`);
-    return parts.join("；");
-  }
-  if (field.type === "singleChoice") {
-    const selected = field.options.find((item) => item.id === answer?.value);
-    if (!selected) return "";
-    return answer.otherText ? `${selected.label}：${answer.otherText}` : selected.label;
-  }
-  if (field.type === "multiChoice") {
-    const values = Array.isArray(answer?.values) ? answer.values : [];
-    return values.map((value) => {
-      const selected = field.options.find((item) => item.id === value);
-      if (!selected) return "";
-      const other = answer?.otherTextById?.[value];
-      return other ? `${selected.label}：${other}` : selected.label;
-    }).filter(Boolean).join("；");
-  }
-  if (field.type === "rating") {
-    if (field.unknownOption && answer === field.unknownOption.id) return field.unknownOption.label;
-    if (typeof answer !== "number") return "";
-    if (options.forExport || options.forList) return String(answer);
-    const short = field.labels?.[String(answer)]?.short;
-    return short ? `${answer}－${short}` : String(answer);
-  }
-  return String(answer || "");
-}
-
-function exportHeader(field) {
-  if (field.type === "imageAngle") return `${field.label}（°）`;
-  return field.unit ? `${field.label}（${field.unit}）` : field.label;
-}
-
-function numericExportValue(answer) {
-  const text = String(answer ?? "");
-  const value = numericValue(answer);
-  // Keep measurements that exceed Excel's decimal precision as their original text.
-  const significantDigits = text.trim().replace(".", "").replace(/^0+|0+$/g, "").length;
-  return value === null || significantDigits > 15 || (value === 0 && significantDigits > 0) ? text : value;
-}
-
-function exportColumns(field) {
-  if (field.type === "timedTask") {
-    const title = [field.stage, field.label].filter(Boolean).join(" · ");
-    return [
-      { header: `${title}－用时（秒）`, value: (answer) => {
-        const duration = timedTaskDuration(answer);
-        return duration === null ? "" : duration / 1000;
-      } },
-      { header: `${title}－操作结果`, value: timedTaskResultLabel },
-      { header: `${title}－特殊记录`, value: (answer) => answer?.notes || "" }
-    ];
-  }
-  if (field.type === "imageAngle") return [{ header: exportHeader(field), value: (answer) => isImageAngleValue(field, answer) ? answer : "" }];
-  if (field.type === "number") return [{ header: exportHeader(field), value: numericExportValue }];
-  if (field.type === "rating") {
-    return [{ header: exportHeader(field), value: (answer) => ratingValue(field, answer) ?? formatAnswer(field, answer, { forExport: true }) }];
-  }
-  if (field.type !== "repeatedNumber") {
-    return [{ header: exportHeader(field), value: (answer) => formatAnswer(field, answer, { forExport: true }) }];
-  }
-  const unit = field.unit ? `（${field.unit}）` : "";
-  const columns = Array.from({ length: field.repeatCount }, (_, index) => ({
-    header: `${field.label}－第${index + 1}次${unit}`,
-    value: (answer) => numericExportValue(Array.isArray(answer) ? answer[index] : "")
-  }));
-  columns.push({
-    header: `${field.label}－平均值${unit}`,
-    value: (answer) => numericExportValue(repeatedStats(answer).mean)
-  });
-  columns.push({
-    header: `${field.label}－最大差值${unit}`,
-    value: (answer) => numericExportValue(repeatedStats(answer).range)
-  });
-  return columns;
-}
-
-function exportImageSource(field) {
-  const src = field.image?.src || "";
-  return src.startsWith("data:") ? "嵌入图片（见问卷JSON）" : src;
-}
-
 async function exportXlsx() {
   if (!state.currentTemplate || !state.records.length) return;
-  const fields = state.currentTemplate.fields.filter((field) => field.type !== "section");
-  const columns = fields.flatMap(exportColumns);
-  const headers = ["记录编号", "首次保存时间", "最后修改时间", ...columns.map((column) => column.header)];
-  const rows = state.records.map((record) => [
-    record.recordNumber,
-    formatDateTime(record.createdAt),
-    formatDateTime(record.updatedAt),
-    ...fields.flatMap((field) => exportColumns(field).map((column) => column.value(record.answers[field.id])))
-  ]);
-  if (state.currentTemplate.comparisonOrder === "alternate" || state.records.some((record) => record.comparisonOrder)) {
-    headers.push("测试顺序");
-    rows.forEach((row, index) => row.push(comparisonOrderLabel(state.records[index].comparisonOrder)));
-  }
-  const annotationRows = [["sampleId", "recordNumber", "questionId", "view", "annotationType", "level", "strokeId", "pointOrder", "normalizedX", "normalizedY", "brushSize", "imageSrc", "imageWidth", "imageHeight"]];
-  for (const record of state.records) {
-    for (const field of fields.filter((item) => item.type === "imageRange")) {
-      for (const stroke of imageRangeStrokes(record.answers?.[field.id])) {
-        (stroke.points || []).forEach(([x, y], index) => annotationRows.push([
-          record.id, record.recordNumber, field.id, field.view, stroke.annotationType || field.annotationType,
-          stroke.level, stroke.id, index, x, y, stroke.brushSize, exportImageSource(field), field.image.width, field.image.height
-        ]));
-      }
-    }
-  }
-  const sheets = [{ name: "Responses", rows: [headers, ...rows] }, { name: "Annotations", rows: annotationRows }];
-  const angleFields = fields.filter((field) => field.type === "imageAngle");
-  if (angleFields.length) {
-    const metadata = [["questionId", "questionLabel", "responseColumn", "imageSrc", "imageWidth", "imageHeight", "centerX", "centerY", "zeroDegrees", "rotation", "min", "max", "step", "radius"]];
-    for (const field of angleFields) {
-      const offset = fields.slice(0, fields.indexOf(field)).reduce((total, item) => total + exportColumns(item).length, 0);
-      metadata.push([field.id, field.label, offset + 4, exportImageSource(field),
-        field.image.width, field.image.height, ...field.angle.center, field.angle.zeroDegrees, field.angle.rotation, field.angle.min, field.angle.max, field.angle.step, field.angle.radius]);
-    }
-    sheets.push({ name: "AngleFields", rows: metadata });
-  }
+  const sheets = responseSheets(state.currentTemplate, state.records, formatDateTime);
   const blob = createXlsxBlob(sheets);
   const filename = sanitizeFilename(`${state.currentTemplate.title}_V${state.currentTemplate.version}_${compactDate()}_共${state.records.length}份.xlsx`);
   const file = new File([blob], filename, { type: blob.type });
@@ -2838,7 +2608,7 @@ function validateBackup(payload) {
     if (!Array.isArray(data?.[key])) throw new Error(`备份中缺少 ${key}`);
   }
   const templates = data.templates.map((entry, index) => {
-    const template = validateTemplate(entry);
+    const template = validateTemplate(entry, { legacy: true });
     if (entry.key !== undefined && entry.key !== template.key) throw new Error("备份中第 " + (index + 1) + " 份问卷的版本标识不一致");
     return template;
   });
@@ -2924,10 +2694,10 @@ async function selectTemplate(key) {
 }
 
 async function openTemplateOverview(key) {
-  const template = await getTemplate(key);
+  const template = normalizeStoredOptions(await getTemplate(key));
   if (!template) return;
   state.selectedTemplate = template;
-  state.selectedTemplateDraft = (await questionnaireDrafts(template))[0] || null;
+  state.selectedTemplateDraft = await getDraft(template.key) || null;
   if (!state.selectedTemplateDraft) {
     await beginTemplateEditor(key, "templateOverview");
     return;
@@ -2938,20 +2708,20 @@ async function openTemplateOverview(key) {
 }
 
 async function removeTemplate(key) {
-  const template = await getTemplate(key);
+  const template = normalizeStoredOptions(await getTemplate(key));
   if (!template) return;
-  const [records, drafts] = await Promise.all([questionnaireRecords(template), questionnaireDrafts(template)]);
+  const [count, draft] = await Promise.all([countRecords(key), getDraft(key)]);
   const confirmed = await showConfirm({
     title: "删除问卷？",
-    message: `将永久删除“${template.title}”及其 ${records.length} 条已保存记录${drafts.length ? `和 ${drafts.length} 份草稿` : ""}。此操作不可撤销，请先确认已经导出需要的数据。`,
+    message: `将永久删除“${template.title}” V${template.version} 及其 ${count} 条已保存记录${draft ? "和 1 份草稿" : ""}。此操作不可撤销，请先确认已经导出需要的数据。`,
     confirmLabel: "删除问卷"
   });
   if (!confirmed) return;
 
-  const keys = questionnaireKeys(template);
-  await deleteTemplateCascade(keys, template.id);
+  const hasOtherVersion = state.templates.some((entry) => entry.id === template.id && entry.key !== key);
+  await deleteTemplateCascade([key], hasOtherVersion ? null : template.id);
   const remaining = await getTemplates();
-  if (keys.includes(state.currentTemplate?.key)) await setSetting("currentTemplateKey", remaining[0]?.key || null);
+  if (key === state.currentTemplate?.key) await setSetting("currentTemplateKey", remaining[0]?.key || null);
   await refreshContext();
   await loadTemplateCounts();
   state.selectedTemplate = null;
@@ -2968,7 +2738,7 @@ async function openRecord(id) {
 }
 
 async function editSelectedRecord(startIndex = 0) {
-  if (!state.selectedRecord) return;
+  if (!state.selectedRecord || state.selectedRecord.templateKey !== state.currentTemplate?.key) return;
   const existingDraft = await getDraft(state.currentTemplate.key);
   if (existingDraft) {
     showToast("当前问卷已有草稿，请先继续或废弃草稿");
@@ -3150,7 +2920,7 @@ async function handleAction(action, element) {
       break;
     case "discard-draft":
       if (await showConfirm({ title: "废弃草稿？", message: "当前草稿数据将被永久删除，此操作不可撤销。", confirmLabel: "废弃草稿" })) {
-        if (state.draft) await deleteDraft(state.draft.templateKey);
+        if (state.draft) await deleteDraft(state.draft);
         await refreshContext(); render(); showToast("草稿已废弃");
       }
       break;
@@ -3174,7 +2944,7 @@ async function handleAction(action, element) {
     case "import-backup": backupFileInput.click(); break;
     case "select-single": await selectSingle(element.dataset.option, Number(element.dataset.fieldIndex)); break;
     case "toggle-multi": await toggleMulti(element.dataset.option, Number(element.dataset.fieldIndex)); break;
-    case "select-rating": await selectRating(element.dataset.value, Number(element.dataset.fieldIndex)); break;
+    case "select-rating": await selectRating(element, Number(element.dataset.fieldIndex)); break;
   }
 }
 
@@ -3208,12 +2978,11 @@ async function toggleMulti(optionId, fieldIndex = state.formIndex) {
   render();
 }
 
-async function selectRating(rawValue, fieldIndex = state.formIndex) {
-  const numeric = Number(rawValue);
-  const value = Number.isFinite(numeric) && rawValue.trim() !== "" ? numeric : rawValue;
+async function selectRating(element, fieldIndex = state.formIndex) {
   captureCurrentPage();
   const field = state.currentTemplate.fields[fieldIndex];
-  state.draft.answers[field.id] = value;
+  state.draft.answers[field.id] = element.hasAttribute("data-unknown-rating")
+    ? field.unknownOption.id : Number(element.dataset.value);
   await persistDraft();
   render();
 }
@@ -3294,10 +3063,23 @@ app.addEventListener("input", (event) => {
       summary.hidden = validRepeatedValues(answer).length === 0;
     }
   }
-  persistDraft().catch(console.error);
+  persistDraft().catch(reportDraftError);
 });
 
 app.addEventListener("change", async (event) => {
+  if (state.view === "templateOverview" && event.target.matches("[data-template-version]")) {
+    const picker = event.target;
+    if (state.actionBusy) { picker.value = state.selectedTemplate.key; return; }
+    state.actionBusy = true;
+    picker.disabled = true;
+    try {
+      if (state.editorDirty) await persistTemplateEditorDraft();
+      clearTemplateEditorState();
+      await openTemplateOverview(picker.value);
+    } catch (error) { showToast(error.message); }
+    finally { state.actionBusy = false; picker.disabled = false; }
+    return;
+  }
   if (state.view === "analysis" && event.target.matches("[data-analysis-sample]")) {
     const refocus = document.activeElement === event.target;
     state.analysisSampleIndex = Number(event.target.value);
@@ -3310,13 +3092,20 @@ app.addEventListener("change", async (event) => {
     renderQuestionEditor();
     return;
   }
+  if (state.view === "questionEditor" && event.target.matches("[data-field-required], [data-field-repeat-count]")) {
+    const minimum = app.querySelector("[data-field-min-entries]");
+    if (minimum) {
+      minimum.min = app.querySelector("[data-field-required]").checked ? "1" : "0";
+      minimum.max = app.querySelector("[data-field-repeat-count]").value;
+      if (Number(minimum.value) < Number(minimum.min)) minimum.value = minimum.min;
+    }
+  }
   if (state.view !== "form" || !event.target.matches("[data-anonymous]")) return;
   const fieldIndex = Number(event.target.dataset.fieldIndex ?? state.formIndex);
   captureFieldAt(fieldIndex);
   const field = state.currentTemplate.fields[fieldIndex];
   if (event.target.checked) state.draft.answers[field.id].value = "";
-  await persistDraft();
-  render();
+  try { await persistDraft(); render(); } catch (error) { reportDraftError(error); }
 });
 
 templateFileInput.addEventListener("change", async () => {
@@ -3439,7 +3228,12 @@ async function registerServiceWorker() {
     });
   });
 
-  navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
+  let controller = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const previous = controller;
+    controller = navigator.serviceWorker.controller;
+    if (previous && controller && controller !== previous) location.reload();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") registration.update().catch(console.error);
   });
