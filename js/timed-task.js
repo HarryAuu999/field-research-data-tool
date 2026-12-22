@@ -1,19 +1,20 @@
+import { t } from "./i18n.js?v=1.5.7";
 export function timedTaskDuration(answer) {
   return Number.isSafeInteger(answer?.durationMs) && answer.durationMs >= 0 ? answer.durationMs : null;
 }
 
 export function timedTaskResultLabel(answer) {
-  if (answer?.result === "success") return "成功";
-  if (answer?.result === "failure") return "失败";
+  if (answer?.result === "success") return t("成功");
+  if (answer?.result === "failure") return t("失败");
   return "";
 }
 
 export function timedTaskValidation(field, answer) {
-  if (answer?.interrupted) return "计时已中断，请启动计时或复位。";
+  if (answer?.interrupted) return t("计时已中断，请启动计时或复位。");
   const hasNotes = typeof answer?.notes === "string" && answer.notes.trim() !== "";
   if (!field.required && timedTaskDuration(answer) === null && !answer?.result && !hasNotes) return "";
-  if (timedTaskDuration(answer) === null) return "请先完成本题计时。";
-  if (!timedTaskResultLabel(answer)) return "请选择成功或失败。";
+  if (timedTaskDuration(answer) === null) return t("请先完成本题计时。");
+  if (!timedTaskResultLabel(answer)) return t("请选择成功或失败。");
   return "";
 }
 
@@ -58,8 +59,8 @@ export function bindTimedTask(root, initialAnswer, { save, confirmReset }) {
     const hasTime = answer.durationMs !== null;
     paintClock();
     status.hidden = running || !answer.interrupted;
-    status.textContent = status.hidden ? "" : "计时中断";
-    toggle.textContent = running ? "结束" : "启动";
+    status.textContent = status.hidden ? "" : t("计时中断");
+    toggle.textContent = running ? t("结束") : t("启动");
     toggle.closest(".timed-task-card").classList.toggle("is-running", running);
     reset.disabled = !running && !hasTime && !answer.interrupted;
     for (const input of results) {

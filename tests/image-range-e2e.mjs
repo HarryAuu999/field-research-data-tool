@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import JSZip from "jszip";
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.AUNOTE_CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" });
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
@@ -173,7 +173,7 @@ try {
   await page.locator('[data-field-input]').fill("下一位样本");
   await page.locator('[data-action="next-question"]').click();
   assert.equal(await page.locator("[data-annotation-brush]").inputValue(), "0.04", "新样本的画笔大小被重置");
-  const desktop = await browser.newContext({ viewport: { width: 1000, height: 760 } });
+  const desktop = await browser.newContext({ locale: "zh-CN", viewport: { width: 1000, height: 760 } });
   const desktopPage = await desktop.newPage();
   await desktopPage.goto(process.env.AUNOTE_TEST_URL || "http://127.0.0.1:4173/", { waitUntil: "networkidle" });
   await desktopPage.locator('[data-action="templates"]').click();

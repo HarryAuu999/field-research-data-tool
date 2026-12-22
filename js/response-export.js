@@ -1,12 +1,17 @@
-import { formatAnswer, repeatedStats, comparisonOrderLabel } from "./answers.js?v=1.5.6";
-import { numericValue, ratingValue } from "./statistics.js?v=1.5.6";
-import { timedTaskDuration, timedTaskResultLabel } from "./timed-task.js?v=1.5.6";
-import { isImageAngleValue } from "./image-angle.js?v=1.5.6";
-import { imageRangeStrokes } from "./image-range.js?v=1.5.6";
+import { english, t } from "./i18n.js?v=1.5.7";
+import { formatAnswer, repeatedStats, comparisonOrderLabel } from "./answers.js?v=1.5.7";
+import { numericValue, ratingValue } from "./statistics.js?v=1.5.7";
+import { timedTaskDuration, timedTaskResultLabel } from "./timed-task.js?v=1.5.7";
+import { isImageAngleValue } from "./image-angle.js?v=1.5.7";
+import { imageRangeStrokes } from "./image-range.js?v=1.5.7";
+
+function unitSuffix(unit) {
+  if (!unit) return "";
+  return english ? ` (${unit})` : `（${unit}）`;
+}
 
 function exportHeader(field) {
-  if (field.type === "imageAngle") return `${field.label}（°）`;
-  return field.unit ? `${field.label}（${field.unit}）` : field.label;
+  return field.label + unitSuffix(field.type === "imageAngle" ? "°" : field.unit);
 }
 
 function numericExportValue(answer) {
@@ -21,12 +26,12 @@ function exportColumns(field) {
   if (field.type === "timedTask") {
     const title = [field.stage, field.label].filter(Boolean).join(" · ");
     return [
-      { header: `${title}－用时（秒）`, value: (answer) => {
+      { header: t("{0}－用时（秒）", title), value: (answer) => {
         const duration = timedTaskDuration(answer);
         return duration === null ? "" : duration / 1000;
       } },
-      { header: `${title}－操作结果`, value: timedTaskResultLabel },
-      { header: `${title}－特殊记录`, value: (answer) => answer?.notes || "" }
+      { header: t("{0}－操作结果", title), value: timedTaskResultLabel },
+      { header: t("{0}－特殊记录", title), value: (answer) => answer?.notes || "" }
     ];
   }
   if (field.type === "imageAngle") return [{ header: exportHeader(field), value: (answer) => isImageAngleValue(field, answer) ? answer : "" }];
@@ -37,17 +42,17 @@ function exportColumns(field) {
   if (field.type !== "repeatedNumber") {
     return [{ header: exportHeader(field), value: (answer) => formatAnswer(field, answer, { forExport: true }) }];
   }
-  const unit = field.unit ? `（${field.unit}）` : "";
+  const unit = unitSuffix(field.unit);
   const columns = Array.from({ length: field.repeatCount }, (_, index) => ({
-    header: `${field.label}－第${index + 1}次${unit}`,
+    header: t("{0}－第{1}次{2}", field.label, index + 1, unit),
     value: (answer) => numericExportValue(Array.isArray(answer) ? answer[index] : "")
   }));
   columns.push({
-    header: `${field.label}－平均值${unit}`,
+    header: t("{0}－平均值{1}", field.label, unit),
     value: (answer) => numericExportValue(repeatedStats(answer).mean)
   });
   columns.push({
-    header: `${field.label}－最大差值${unit}`,
+    header: t("{0}－最大差值{1}", field.label, unit),
     value: (answer) => numericExportValue(repeatedStats(answer).range)
   });
   return columns;
@@ -55,14 +60,14 @@ function exportColumns(field) {
 
 function exportImageSource(field) {
   const src = field.image?.src || "";
-  return src.startsWith("data:") ? "嵌入图片（见问卷JSON）" : src;
+  return src.startsWith("data:") ? t("嵌入图片（见问卷JSON）") : src;
 }
 
 export function responseSheets(template, records, formatDateTime) {
   const fields = template.fields.filter((field) => field.type !== "section");
-  if (records.some((record) => record.templateKey !== template.key)) throw new Error("样本与问卷版本不一致");
+  if (records.some((record) => record.templateKey !== template.key)) throw new Error(t("样本与问卷版本不一致"));
   const columns = fields.flatMap((field) => exportColumns(field).map((column) => ({ ...column, id: field.id })));
-  const headers = ["记录编号", "首次保存时间", "最后修改时间", ...columns.map((column) => column.header)];
+  const headers = [t("记录编号"), t("首次保存时间"), t("最后修改时间"), ...columns.map((column) => column.header)];
   const rows = records.map((record) => [
     record.recordNumber,
     formatDateTime(record.createdAt),
@@ -70,7 +75,7 @@ export function responseSheets(template, records, formatDateTime) {
     ...columns.map((column) => column.value(record.answers[column.id]))
   ]);
   if (template.comparisonOrder === "alternate" || records.some((record) => record.comparisonOrder)) {
-    headers.push("测试顺序");
+    headers.push(t("测试顺序"));
     rows.forEach((row, index) => row.push(comparisonOrderLabel(records[index].comparisonOrder)));
   }
   const annotationRows = [["sampleId", "recordNumber", "questionId", "view", "annotationType", "level", "strokeId", "pointOrder", "normalizedX", "normalizedY", "brushSize", "imageSrc", "imageWidth", "imageHeight"]];

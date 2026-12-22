@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "id": "headphone-fit-example-en",
+  "version": "1.0",
+  "title": "Headphone fit and comfort",
+  "description": "Rate the fit, mark any painful areas and share a comment.",
+  "fields": [
+    {
+      "id": "comfort",
+      "type": "rating",
+      "label": "How comfortable were the headphones?",
+      "required": true,
+      "min": 1,
+      "max": 5,
+      "labels": {
+        "1": {
+          "short": "Very uncomfortable"
+        },
+        "5": {
+          "short": "Very comfortable"
+        }
+      }
+    },
+    {
+      "id": "pressure",
+      "type": "rating",
+      "label": "How strong was the clamping pressure?",
+      "required": true,
+      "min": 1,
+      "max": 5,
+      "labels": {
+        "1": {
+          "short": "Very light"
+        },
+        "5": {
+          "short": "Very strong"
+        }
+      }
+    },
+    {
+      "id": "stability",
+      "type": "rating",
+      "label": "How securely did the headphones stay in place?",
+      "required": true,
+      "min": 1,
+      "max": 5,
+      "labels": {
+        "1": {
+          "short": "Very loose"
+        },
+        "5": {
+          "short": "Very secure"
+        }
+      }
+    },
+    {
+      "id": "pain",
+      "type": "imageRange",
+      "label": "Where did you feel pain?",
+      "description": "Mark all painful areas. Skip if you felt no pain.",
+      "required": false,
+      "view": "side",
+      "annotationType": "pain",
+      "brushSize": 0.027,
+      "levels": [
+        {
+          "id": 1,
+          "label": "Pain"
+        }
+      ],
+      "image": {
+        "src": "./assets/ear-side.png",
+        "alt": "Ear, side view",
+        "width": 1149,
+        "height": 1368
+      }
+    },
+    {
+      "id": "comments",
+      "type": "longText",
+      "label": "What would you change about the fit?",
+      "required": false
+    }
+  ],
+  "analyses": [
+    {
+      "type": "scoreSummary",
+      "fields": [
+        {
+          "id": "comfort",
+          "label": "Comfort"
+        },
+        {
+          "id": "pressure",
+          "label": "Pressure"
+        },
+        {
+          "id": "stability",
+          "label": "Stability"
+        }
+      ]
+    },
+    {
+      "type": "imageRangeHeatmap",
+      "fields": [
+        {
+          "id": "pain",
+          "label": "Pain · Side"
+        }
+      ]
+    }
+  ]
+}

@@ -7,7 +7,7 @@ const browser = await chromium.launch({
   executablePath: process.env.AUNOTE_CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const action = (name) => page.locator(`[data-action="${name}"]`);
   const next = action("next-question");
   const sampleChoice = (id) => page.locator(`[data-action="select-single"][data-option="${id}"]`);

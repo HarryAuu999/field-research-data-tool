@@ -1,12 +1,13 @@
-const APP_VERSION = "1.5.6";
-const UPDATE_SUMMARY = "按版本查看和导出样本，保护多页面填写的草稿，修复选项、重复测量与首次打开时的刷新问题。";
+const APP_VERSION = "1.5.7";
+const UPDATE_SUMMARY = "界面和内置示例现可跟随设备语言显示中文或英文。";
 const CACHE_NAME = `research-notebook-${APP_VERSION}`;
 const SCOPE = new URL(self.registration.scope);
 const APP_ENTRY = new URL("index.html", SCOPE);
 const APP_ASSETS = [
   "./index.html",
-  "./styles.css?v=1.5.6",
-  "./manifest.webmanifest?v=1.5.6",
+  "./styles.css?v=1.5.7",
+  "./manifest.webmanifest?v=1.5.7",
+  "./manifest.en.webmanifest?v=1.5.7",
   "./assets/App-icon2.svg",
   "./assets/icon-180.png",
   "./assets/icon-192.png",
@@ -22,20 +23,21 @@ const APP_ASSETS = [
   "./assets/trash.svg",
   "./assets/copy.svg",
   "./assets/plus.svg",
-  "./js/app.js?v=1.5.6",
-  "./js/answers.js?v=1.5.6",
-  "./js/response-export.js?v=1.5.6",
-  "./js/db.js?v=1.5.6",
-  "./js/default-template.js?v=1.5.6",
-  "./js/questionnaire-editor.js?v=1.5.6",
-  "./js/questionnaire-schema.js?v=1.5.6",
-  "./js/question-reorder.js?v=1.5.6",
-  "./js/statistics.js?v=1.5.6",
-  "./js/image-range.js?v=1.5.6",
-  "./js/image-range-heatmap.js?v=1.5.6",
-  "./js/image-angle.js?v=1.5.6",
-  "./js/timed-task.js?v=1.5.6",
-  "./js/xlsx-export.js?v=1.5.6"
+  "./js/app.js?v=1.5.7",
+  "./js/i18n.js?v=1.5.7",
+  "./js/answers.js?v=1.5.7",
+  "./js/response-export.js?v=1.5.7",
+  "./js/db.js?v=1.5.7",
+  "./js/default-template.js?v=1.5.7",
+  "./js/questionnaire-editor.js?v=1.5.7",
+  "./js/questionnaire-schema.js?v=1.5.7",
+  "./js/question-reorder.js?v=1.5.7",
+  "./js/statistics.js?v=1.5.7",
+  "./js/image-range.js?v=1.5.7",
+  "./js/image-range-heatmap.js?v=1.5.7",
+  "./js/image-angle.js?v=1.5.7",
+  "./js/timed-task.js?v=1.5.7",
+  "./js/xlsx-export.js?v=1.5.7"
 ];
 
 async function precacheApp() {
@@ -62,7 +64,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
   if (event.data?.type === "GET_VERSION") event.ports?.[0]?.postMessage({ version: APP_VERSION });
-  if (event.data?.type === "GET_VERSION_INFO") event.ports?.[0]?.postMessage({ version: APP_VERSION, summary: UPDATE_SUMMARY });
+  if (event.data?.type === "GET_VERSION_INFO") event.ports?.[0]?.postMessage({ version: APP_VERSION, summary: event.data.language === "en" ? "The interface and built-in examples now follow your device language." : UPDATE_SUMMARY });
 });
 
 self.addEventListener("fetch", (event) => {

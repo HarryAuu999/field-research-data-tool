@@ -1,3 +1,4 @@
+import { t, english, language } from "./i18n.js?v=1.5.7";
 import {
   completeDraft,
   countRecords,
@@ -20,8 +21,8 @@ import {
   startDraft,
   replaceDatabaseState,
   setSetting
-} from "./db.js?v=1.5.6";
-import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE } from "./default-template.js?v=1.5.6";
+} from "./db.js?v=1.5.7";
+import { ANALYSIS_PRESETS, DEFAULT_TEMPLATE } from "./default-template.js?v=1.5.7";
 import {
   EDITABLE_FIELD_TYPES,
   changeQuestionType,
@@ -32,16 +33,16 @@ import {
   nextQuestionnaireVersion,
   questionUsesAnalysis,
   reorderFields
-} from "./questionnaire-editor.js?v=1.5.6";
-import { bindLongPressReorder } from "./question-reorder.js?v=1.5.6";
-import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.6";
-import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.6";
-import { comparisonOrderLabel, fieldValidation, formatAnswer, repeatedStats, validRepeatedValues } from "./answers.js?v=1.5.6";
-import { responseSheets } from "./response-export.js?v=1.5.6";
-import { createXlsxBlob } from "./xlsx-export.js?v=1.5.6";
-import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml } from "./image-angle.js?v=1.5.6";
-import { comparisonPageVariant, groupQuestionnairePages, minimumEntries, normalizeStoredOptions, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.6";
-import { bindTimedTask, timedTaskDuration, timedTaskResultLabel } from "./timed-task.js?v=1.5.6";
+} from "./questionnaire-editor.js?v=1.5.7";
+import { bindLongPressReorder } from "./question-reorder.js?v=1.5.7";
+import { appendStrokePoint, blankImageRangeAnswer, imageRangeStrokes, pointOnImage, simplifyStrokePoints, strokePath } from "./image-range.js?v=1.5.7";
+import { countImageRangeParticipants, heatmapScaleGradient, paintHeatmap } from "./image-range-heatmap.js?v=1.5.7";
+import { comparisonOrderLabel, fieldValidation, formatAnswer, repeatedStats, validRepeatedValues } from "./answers.js?v=1.5.7";
+import { responseSheets } from "./response-export.js?v=1.5.7";
+import { createXlsxBlob } from "./xlsx-export.js?v=1.5.7";
+import { angleDistribution, bindAngleAnalysis, bindImageAngle, imageAngleAnalysisHtml, imageAngleControlHtml } from "./image-angle.js?v=1.5.7";
+import { comparisonPageVariant, groupQuestionnairePages, minimumEntries, normalizeStoredOptions, normalizeTemplateImport, validateTemplate } from "./questionnaire-schema.js?v=1.5.7";
+import { bindTimedTask, timedTaskDuration, timedTaskResultLabel } from "./timed-task.js?v=1.5.7";
 import {
   DESCRIPTIVE_STATISTICS,
   descriptiveStatistics,
@@ -53,12 +54,17 @@ import {
   quantile,
   scoreSummary,
   sampleStandardDeviation
-} from "./statistics.js?v=1.5.6";
+} from "./statistics.js?v=1.5.7";
 
-const APP_VERSION = "1.5.6";
+document.documentElement.lang = language;
+for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = t(element.textContent);
+const metaDescription = document.querySelector('meta[name="description"]');
+if (metaDescription) metaDescription.content = t(metaDescription.content);
+
+const APP_VERSION = "1.5.7";
 const TIMED_TASK_INSTRUCTIONS_INDEX = -1;
 const TIMED_TASK_INSTRUCTIONS_ID = "timedTaskInstructions";
-const TIMED_TASK_INSTRUCTIONS = "请让用户执行任务，计时，并判断结果";
+const TIMED_TASK_INSTRUCTIONS = t("请让用户执行任务，计时，并判断结果");
 const UPDATE_CHECK_TIMEOUT_MS = 8000;
 const IMAGE_RANGE_BRUSH_SETTING = "imageRangeBrushSize";
 const BACKUP_FORMAT = "research-notebook-backup";
@@ -150,7 +156,7 @@ function formatDateTime(value) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(language, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -206,9 +212,9 @@ function fatalError(error) {
   console.error(error);
   app.innerHTML = `
     <section class="fatal-error">
-      <h1>工具暂时无法打开</h1>
-      <p>${escapeHtml(error?.message || "发生未知错误")}</p>
-      <button class="primary-button" type="button" onclick="location.reload()">重新打开</button>
+      <h1>${t("工具暂时无法打开")}</h1>
+      <p>${escapeHtml(error?.message || t("发生未知错误"))}</p>
+      <button class="primary-button" type="button" onclick="location.reload()">${t("重新打开")}</button>
     </section>`;
 }
 
@@ -236,6 +242,24 @@ function analysisConfigs(template) {
   return legacy ? [legacy] : [];
 }
 
+// Keep original templates in storage. Translate only exact, unmodified built-ins.
+let annotationExample;
+function displayTemplate(stored) {
+  const template = normalizeStoredOptions(stored);
+  if (!english || !template) return template;
+  const original = template.id === DEFAULT_TEMPLATE.id ? DEFAULT_TEMPLATE : annotationExample;
+  if (!original || original.id !== template.id || original.version !== template.version) return template;
+  const { importedAt, key, title, description, ...definition } = template;
+  const { title: originalTitle, description: originalDescription, ...reference } = original;
+  if (JSON.stringify(definition) !== JSON.stringify(reference)) return template;
+  const labels = new Set(["title", "description", "label", "unit", "placeholder", "anonymousLabel", "alt"]);
+  const translated = JSON.parse(JSON.stringify(original, (name, value) =>
+    labels.has(name) && typeof value === "string" ? t(value) : value));
+  if (title !== originalTitle) translated.title = title;
+  if (description !== originalDescription) translated.description = description;
+  return { ...translated, importedAt, key };
+}
+
 async function seedDefaultTemplate() {
   const wasSeeded = await getSetting("defaultTemplateSeeded", false);
   const seedRevision = await getSetting("builtInTemplateSeedRevision", wasSeeded ? 1 : 0);
@@ -248,15 +272,18 @@ async function seedDefaultTemplate() {
   }
 
   let completedSeedRevision = seedRevision;
-  if (seedRevision < 7) {
+  if (seedRevision < 7 || (english && await getTemplate("ear-hook-annotation-acceptance@1.1"))) {
     try {
       const response = await fetch("./examples/ear-image-range-test.json");
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const template = validateTemplate(await response.json());
-      if (!(await getTemplate(template.key))) await putTemplate(template);
-      completedSeedRevision = 7;
+      annotationExample = await response.json();
+      if (seedRevision < 7) {
+        const template = validateTemplate(annotationExample);
+        if (!(await getTemplate(template.key))) await putTemplate(template);
+        completedSeedRevision = 7;
+      }
     } catch (error) {
-      console.warn("图片标注示例问卷暂未载入；下次启动会重试", error);
+      console.warn(t("图片标注示例问卷暂未载入；下次启动会重试"), error);
     }
   }
 
@@ -265,7 +292,7 @@ async function seedDefaultTemplate() {
 }
 
 async function refreshContext() {
-  state.templates = (await getTemplates()).map(normalizeStoredOptions);
+  state.templates = (await getTemplates()).map(displayTemplate);
   const currentKey = await getSetting("currentTemplateKey", "");
   let current = state.templates.find((entry) => entry.key === currentKey) || null;
 
@@ -297,7 +324,7 @@ function backArrowHtml() {
 function pageHeader(title, backAction = "home") {
   return `
     <header class="nav-top-bar">
-      <button class="back-button" type="button" data-action="${escapeHtml(backAction)}" aria-label="返回">
+      <button class="back-button" type="button" data-action="${escapeHtml(backAction)}" aria-label="${t("返回")}">
         ${backArrowHtml()}
       </button>
       <h1>${escapeHtml(title)}</h1>
@@ -385,7 +412,7 @@ function restoreWindowScroll(top) {
 function templateTitleHtml(template) {
   if (template.comparisonOrder !== "alternate") return escapeHtml(template.title);
   const name = template.title.replace(/\s*（(?:A\/B|AB 随机)）$/, "");
-  return `${escapeHtml(name)}<span class="template-comparison-label">（<strong class="question-variant" data-variant="A">A</strong><strong class="question-variant" data-variant="B">B</strong> 随机）</span>`;
+  return `${escapeHtml(name)}<span class="template-comparison-label">${english ? " (" : "（"}<strong class="question-variant" data-variant="A">A</strong><strong class="question-variant" data-variant="B">B</strong> ${t("随机）")}</span>`;
 }
 
 function renderHome() {
@@ -399,16 +426,16 @@ function renderHome() {
         </header>
         <div class="home-content">
           <button class="hero" type="button" data-action="templates">
-            <span class="hero-heading"><span class="eyebrow">当前问卷 / CURRENT</span><img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></span>
-            <span class="hero-title">${hasQuestionnaires ? "尚未选择问卷" : "尚未导入问卷"}</span>
-            <span class="hero-version">点击进入问卷管理</span>
+            <span class="hero-heading"><span class="eyebrow">${t("当前问卷 / CURRENT")}</span><img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></span>
+            <span class="hero-title">${hasQuestionnaires ? t("尚未选择问卷") : t("尚未导入问卷")}</span>
+            <span class="hero-version">${t("点击进入问卷管理")}</span>
           </button>
-          <div class="empty-state card"><p>${hasQuestionnaires ? "请先在问卷管理选择一份问卷。" : "请先导入一份问卷 JSON，才能开始记录。"}</p></div>
-          <button class="secondary-button" type="button" data-action="templates">进入问卷管理</button>
+          <div class="empty-state card"><p>${hasQuestionnaires ? t("请先在问卷管理选择一份问卷。") : t("请先导入一份问卷 JSON，才能开始记录。")}</p></div>
+          <button class="secondary-button" type="button" data-action="templates">${t("进入问卷管理")}</button>
         </div>
         <footer class="home-footer">
-          <button class="text-button" data-action="backup" type="button">数据备份/恢复</button>
-          <button class="text-button" data-action="check-update" type="button">检查更新</button>
+          <button class="text-button" data-action="backup" type="button">${t("数据备份/恢复")}</button>
+          <button class="text-button" data-action="check-update" type="button">${t("检查更新")}</button>
         </footer>
       </section>`;
     return;
@@ -416,20 +443,20 @@ function renderHome() {
 
   const draftButtons = state.draft
     ? `<div class="draft-actions">
-         <button class="danger-button" type="button" data-action="discard-draft">废弃草稿</button>
-         <button class="primary-button" type="button" data-action="continue-draft">${state.draft.mode === "edit" ? "继续修改" : "继续填写"}</button>
+         <button class="danger-button" type="button" data-action="discard-draft">${t("废弃草稿")}</button>
+         <button class="primary-button" type="button" data-action="continue-draft">${state.draft.mode === "edit" ? t("继续修改") : t("继续填写")}</button>
        </div>`
-    : `<button class="primary-button" type="button" data-action="start-form">开始填写</button>`;
+    : `<button class="primary-button" type="button" data-action="start-form">${t("开始填写")}</button>`;
 
   const description = String(state.currentTemplate.description ?? "").trim();
   const heroDescription = description
     ? `<span class="hero-version hero-description">${escapeHtml(description)}</span>`
     : "";
   const draftProgress = state.draft?.comparisonOrder || state.draft?.currentIndex === TIMED_TASK_INSTRUCTIONS_INDEX
-    ? `${currentFormPage(undefined, savedDraftQuestionIndex()).pageIndex + 1} 页`
-    : `${Number(state.draft?.currentIndex || 0) + 1} 项`;
+    ? t("{0} 页", currentFormPage(undefined, savedDraftQuestionIndex()).pageIndex + 1)
+    : t("{0} 项", Number(state.draft?.currentIndex || 0) + 1);
   const heroDraftDetail = state.draft
-    ? `<span class="hero-draft-detail">上次编辑：${escapeHtml(formatDateTime(state.draft.updatedAt))} · 已填写至第 ${draftProgress}</span>`
+    ? `<span class="hero-draft-detail">${t("上次编辑：{0} · 已填写至第 {1}", escapeHtml(formatDateTime(state.draft.updatedAt)), draftProgress)}</span>`
     : "";
   const currentAnalysis = analysisConfigs(state.currentTemplate).length > 0;
   const multipleVersions = state.templates.some(({ id, key }) => id === state.currentTemplate.id && key !== state.currentTemplate.key);
@@ -442,18 +469,18 @@ function renderHome() {
       </header>
       <div class="home-content has-summary">
         <div class="home-current-group">
-          <h2 class="home-section-title">当前问卷</h2>
+          <h2 class="home-section-title">${t("当前问卷")}</h2>
           <div class="home-summary ${state.draft ? "has-draft" : ""}">
             <button class="hero ${state.draft ? "has-draft" : ""}" type="button" data-action="templates">
               <span class="hero-heading"><span class="hero-title">${templateTitleHtml(state.currentTemplate)}</span><img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></span>
-              ${state.draft ? '<span class="draft-label"><span class="draft-dot"></span>未完成草稿</span>' : ""}
+              ${state.draft ? `<span class="draft-label"><span class="draft-dot"></span>${t("未完成草稿")}</span>` : ""}
               ${heroDescription}
               ${heroDraftDetail}
             </button>
             <div class="home-list">
               <button class="count-link" type="button" data-action="records">
-                <span>已记录样本${multipleVersions ? ` · V${escapeHtml(state.currentTemplate.version)}` : ""}</span>
-                <span class="count-value">${state.records.length} 份</span>
+                <span>${t("已记录样本{0}", multipleVersions ? ` · V${escapeHtml(state.currentTemplate.version)}` : "")}</span>
+                <span class="count-value">${t("{0} 份", state.records.length)}</span>
                 <img src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />
               </button>
             </div>
@@ -461,15 +488,15 @@ function renderHome() {
         </div>
         <div class="home-actions">
           <div class="home-utility-actions">
-            ${currentAnalysis ? `<button class="secondary-button" type="button" data-action="analysis" ${state.records.length ? "" : "disabled"}><span class="home-action-tile home-action-tile-analysis" aria-hidden="true"><svg class="home-action-icon" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-5 3 2 5-6"/></svg></span><span class="home-action-label">简易分析</span><img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></button>` : ""}
-            <button class="secondary-button" type="button" data-action="export-xlsx" ${state.records.length ? "" : "disabled"}><span class="home-action-tile home-action-tile-export" aria-hidden="true"><svg class="home-action-icon" viewBox="0 0 24 24"><path d="M12 3v13m0 0 5-5m-5 5-5-5M4 16v4h16v-4"/></svg></span><span class="home-action-label">导出数据</span><img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></button>
+            ${currentAnalysis ? `<button class="secondary-button" type="button" data-action="analysis" ${state.records.length ? "" : "disabled"}><span class="home-action-tile home-action-tile-analysis" aria-hidden="true"><svg class="home-action-icon" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-5 3 2 5-6"/></svg></span><span class="home-action-label">${t("简易分析")}</span><img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></button>` : ""}
+            <button class="secondary-button" type="button" data-action="export-xlsx" ${state.records.length ? "" : "disabled"}><span class="home-action-tile home-action-tile-export" aria-hidden="true"><svg class="home-action-icon" viewBox="0 0 24 24"><path d="M12 3v13m0 0 5-5m-5 5-5-5M4 16v4h16v-4"/></svg></span><span class="home-action-label">${t("导出数据")}</span><img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" /></button>
           </div>
           ${draftButtons}
         </div>
       </div>
       <footer class="home-footer">
-        <button class="text-button" data-action="backup" type="button">数据备份/恢复</button>
-        <button class="text-button" data-action="check-update" type="button">检查更新</button>
+        <button class="text-button" data-action="backup" type="button">${t("数据备份/恢复")}</button>
+        <button class="text-button" data-action="check-update" type="button">${t("检查更新")}</button>
       </footer>
     </section>`;
   if (state.deferredUpdate) queueMicrotask(() => showUpdate(state.deferredUpdate.worker, { info: state.deferredUpdate.info }));
@@ -477,7 +504,7 @@ function renderHome() {
 
 function newestTemplateFirst(a, b) {
   return String(b.importedAt || "").localeCompare(String(a.importedAt || ""))
-    || b.version.localeCompare(a.version, "zh-CN", { numeric: true });
+    || b.version.localeCompare(a.version, language, { numeric: true });
 }
 
 function questionnaireGroups() {
@@ -490,7 +517,7 @@ function questionnaireGroups() {
     versions.sort(newestTemplateFirst);
     return { template: versions[0], versions };
   }).sort((a, b) => newestTemplateFirst(a.template, b.template)
-    || a.template.title.localeCompare(b.template.title, "zh-CN", { numeric: true }));
+    || a.template.title.localeCompare(b.template.title, language, { numeric: true }));
 }
 
 function highlightTemplate(key) {
@@ -502,7 +529,7 @@ function highlightTemplate(key) {
     row.querySelector(".template-row-choice").setAttribute("aria-pressed", String(selected));
     const version = row.querySelector("[data-template-selection-version]");
     version.hidden = !selected || key === row.dataset.templateRow || key === state.currentTemplate?.key;
-    version.textContent = version.hidden ? "" : `已选 V${selection.version}`;
+    version.textContent = version.hidden ? "" : t("已选 V{0}", selection.version);
   });
   const apply = app.querySelector(".template-footer [data-action='select-template']");
   apply.dataset.key = key || "";
@@ -517,23 +544,23 @@ function renderTemplates() {
   const items = groups.map(({ template, versions }) => {
     const currentVersion = versions.find(({ key }) => key === state.currentTemplate?.key);
     const isCurrent = Boolean(currentVersion);
-    const currentLabel = !currentVersion || currentVersion.key === template.key ? "当前" : `当前 V${currentVersion.version}`;
+    const currentLabel = !currentVersion || currentVersion.key === template.key ? t("当前") : t("当前 V{0}", currentVersion.version);
     const count = versions.reduce((total, version) => total + (state.templateCounts[version.key] ?? 0), 0);
     return `
       <div class="swipe-row${isCurrent ? " is-current" : ""}" data-template-row="${escapeHtml(template.key)}" data-template-id="${escapeHtml(template.id)}">
-        <div class="swipe-actions" aria-label="问卷操作">
-          <button class="swipe-action swipe-copy" type="button" data-action="duplicate-template" data-key="${escapeHtml(template.key)}" aria-label="复制${escapeHtml(template.title)} V${escapeHtml(template.version)}"><img src="${ICON_COPY}" alt="" width="20" height="20" /></button>
-          <button class="swipe-action swipe-delete" type="button" data-action="delete-template" data-key="${escapeHtml(template.key)}" aria-label="删除${escapeHtml(template.title)} V${escapeHtml(template.version)}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button>
+        <div class="swipe-actions" aria-label="${t("问卷操作")}">
+          <button class="swipe-action swipe-copy" type="button" data-action="duplicate-template" data-key="${escapeHtml(template.key)}" aria-label="${t("复制{0} V{1}", escapeHtml(template.title), escapeHtml(template.version))}"><img src="${ICON_COPY}" alt="" width="20" height="20" /></button>
+          <button class="swipe-action swipe-delete" type="button" data-action="delete-template" data-key="${escapeHtml(template.key)}" aria-label="${t("删除{0} V{1}", escapeHtml(template.title), escapeHtml(template.version))}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button>
         </div>
         <div class="swipe-content template-card">
           <button class="template-row-choice" type="button" data-action="highlight-template" data-key="${escapeHtml(template.key)}" ${isCurrent ? 'aria-current="true"' : ""}>
             <span class="template-copy">
               <span class="template-name">${templateTitleHtml(template)} <small>V${escapeHtml(template.version)}</small></span>
-              <span class="template-meta"><span>${versions.length > 1 ? "各版本共 " : ""}${count}份记录</span><span data-template-selection-version hidden></span></span>
+              <span class="template-meta"><span>${t("{0}{1}份记录", versions.length > 1 ? t("各版本共 ") : "", count)}</span><span data-template-selection-version hidden></span></span>
             </span>
             ${isCurrent ? `<span class="template-current-status">${escapeHtml(currentLabel)}</span>` : ""}
           </button>
-          <button class="template-info-button" type="button" data-action="open-template" data-key="${escapeHtml(template.key)}" aria-label="查看${escapeHtml(template.title)}的问卷详情">
+          <button class="template-info-button" type="button" data-action="open-template" data-key="${escapeHtml(template.key)}" aria-label="${t("查看{0}的问卷详情", escapeHtml(template.title))}">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.65"/>
               <path d="M12 10.75v5.25" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
@@ -546,14 +573,14 @@ function renderTemplates() {
 
   app.innerHTML = `
     <section class="screen template-screen">
-      ${pageHeader("问卷管理")}
+      ${pageHeader(t("问卷管理"))}
       <div class="page-content template-content">
-        <div class="template-list">${items || '<div class="empty-state card">还没有问卷模板</div>'}</div>
-        ${items ? '<p class="swipe-hint">提示：向左滑动问卷条目可复制或删除</p>' : ""}
+        <div class="template-list">${items || `<div class="empty-state card">${t("还没有问卷模板")}</div>`}</div>
+        ${items ? `<p class="swipe-hint">${t("提示：向左滑动问卷条目可复制或删除")}</p>` : ""}
       </div>
       <footer class="template-footer">
-        <button class="primary-button" type="button" data-action="select-template">选择此问卷</button>
-        <button class="secondary-button" type="button" data-action="import-template">导入问卷 JSON</button>
+        <button class="primary-button" type="button" data-action="select-template">${t("选择此问卷")}</button>
+        <button class="secondary-button" type="button" data-action="import-template">${t("导入问卷 JSON")}</button>
       </footer>
     </section>`;
   highlightTemplate(selection);
@@ -562,7 +589,7 @@ function renderTemplates() {
 
 function questionTypePickerHtml(mode) {
   const action = mode === "change" ? "change-editor-question-type" : "create-editor-question";
-  return EDITABLE_FIELD_TYPES.map((item) => `<button type="button" data-action="${action}" data-type="${item.value}"><strong>${escapeHtml(item.label)}</strong><span>${item.value === "section" ? "只显示标题或说明，不采集答案" : "按这种格式填写和保存答案"}</span></button>`).join("");
+  return EDITABLE_FIELD_TYPES.map((item) => `<button type="button" data-action="${action}" data-type="${item.value}"><strong>${escapeHtml(item.label)}</strong><span>${item.value === "section" ? t("只显示标题或说明，不采集答案") : t("按这种格式填写和保存答案")}</span></button>`).join("");
 }
 
 function questionLabelHtml(field) {
@@ -585,9 +612,9 @@ function renderTemplateOverview() {
   const count = state.templateCounts[sourceTemplate.key] ?? 0;
   const versions = state.templates.filter(({ id }) => id === template.id).sort(newestTemplateFirst);
   const versionPicker = versions.length > 1 ? `
-    <label class="analysis-sample-picker">问卷版本
+    <label class="analysis-sample-picker">${t("问卷版本")}
       <select data-template-version>${versions.map((entry) =>
-        `<option value="${escapeHtml(entry.key)}" ${entry.key === sourceTemplate.key ? "selected" : ""}>V${escapeHtml(entry.version)}（${state.templateCounts[entry.key] ?? 0} 份记录）</option>`).join("")}</select>
+        `<option value="${escapeHtml(entry.key)}" ${entry.key === sourceTemplate.key ? "selected" : ""}>${t("V{0}（{1} 份记录）", escapeHtml(entry.version), state.templateCounts[entry.key] ?? 0)}</option>`).join("")}</select>
     </label>` : "";
   const config = analysisConfigs(template).length > 0;
   let questionNumber = 0;
@@ -596,17 +623,17 @@ function renderTemplateOverview() {
     const editable = editing && EDITABLE_FIELD_TYPES.some((item) => item.value === field.type);
     const chevron = editable ? `<img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />` : "";
     const rowStart = `<div class="swipe-row overview-question-row" data-swipe-row data-swipe-offset="64" data-action="${action}" data-key="${escapeHtml(sourceTemplate.key)}" data-index="${fieldIndex}" data-editor-field-id="${escapeHtml(field.id)}">
-      <div class="swipe-actions" aria-label="问题操作"><button class="swipe-action swipe-delete" type="button" data-action="delete-overview-question" data-key="${escapeHtml(sourceTemplate.key)}" data-index="${fieldIndex}" aria-label="删除${escapeHtml(field.label)}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button></div>`;
+      <div class="swipe-actions" aria-label="${t("问题操作")}"><button class="swipe-action swipe-delete" type="button" data-action="delete-overview-question" data-key="${escapeHtml(sourceTemplate.key)}" data-index="${fieldIndex}" aria-label="${t("删除{0}", escapeHtml(field.label))}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button></div>`;
     if (field.type === "section") {
-      return `${rowStart}<button class="swipe-content overview-section overview-edit-target" type="button" aria-label="打开${escapeHtml(field.label)}进行编辑，长按可以调整顺序"><h3 class="overview-question-heading"><span>${questionLabelHtml(field)}</span>${chevron}</h3>${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}</button></div>`;
+      return `${rowStart}<button class="swipe-content overview-section overview-edit-target" type="button" aria-label="${t("打开{0}进行编辑，长按可以调整顺序", escapeHtml(field.label))}"><h3 class="overview-question-heading"><span>${questionLabelHtml(field)}</span>${chevron}</h3>${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}</button></div>`;
     }
     questionNumber += 1;
     const options = ["singleChoice", "multiChoice"].includes(field.type)
       ? `<p class="overview-options">${field.options.map((option) => escapeHtml(option.label)).join(" · ")}</p>`
       : "";
-    const repeat = field.type === "repeatedNumber" ? ` · 可填写${minimumEntries(field)}至${field.repeatCount}次` : "";
+    const repeat = field.type === "repeatedNumber" ? t(" · 可填写{0}至{1}次", minimumEntries(field), field.repeatCount) : "";
     return `${rowStart}
-      <button class="swipe-content overview-question overview-edit-target" type="button" aria-label="${editable ? "编辑" : "查看"}${escapeHtml(field.label)}${field.required ? "，必填" : ""}${editing ? "，长按可以调整顺序" : ""}">
+      <button class="swipe-content overview-question overview-edit-target" type="button" aria-label="${editable ? t("编辑") : t("查看")}${escapeHtml(field.label)}${field.required ? t("，必填") : ""}${editing ? t("，长按可以调整顺序") : ""}">
         <div class="overview-question-heading"><span>Q${field.questionNumber || questionNumber}. ${questionLabelHtml(field)}${field.required ? ' <span class="overview-required" aria-hidden="true">*</span>' : ""}</span>${chevron}</div>
         <p class="overview-question-type">${escapeHtml(fieldTypeName(field.type))}${escapeHtml(repeat)}${field.unit ? ` · ${escapeHtml(field.unit)}` : ""}</p>
         ${field.description ? `<p>${escapeHtml(field.description)}</p>` : ""}
@@ -617,7 +644,7 @@ function renderTemplateOverview() {
     <div class="question-type-overlay" role="presentation">
       <section class="question-type-dialog" role="dialog" aria-modal="true" aria-labelledby="question-type-title">
         <div class="question-type-dialog-heading">
-          <h2 id="question-type-title">选择问题类型</h2>
+          <h2 id="question-type-title">${t("选择问题类型")}</h2>
         </div>
         <div class="question-type-list">
           ${questionTypePickerHtml("add")}
@@ -627,25 +654,25 @@ function renderTemplateOverview() {
 
   app.innerHTML = `
     <section class="screen template-overview-screen">
-      ${pageHeader("问卷概览&编辑", "leave-template-overview")}
+      ${pageHeader(t("问卷概览&编辑"), "leave-template-overview")}
       <div class="page-content template-overview-content">
         ${versionPicker}
         <div class="overview-summary">
-          <button class="overview-summary-edit overview-edit-target" type="button" data-action="${editing ? "open-editor-meta" : "edit-template-meta"}" data-key="${escapeHtml(sourceTemplate.key)}" aria-label="打开问卷标题和背景信息进行编辑">
+          <button class="overview-summary-edit overview-edit-target" type="button" data-action="${editing ? "open-editor-meta" : "edit-template-meta"}" data-key="${escapeHtml(sourceTemplate.key)}" aria-label="${t("打开问卷标题和背景信息进行编辑")}">
             <div class="overview-title-row"><h2>${templateTitleHtml(template)}</h2><span>V${escapeHtml(template.version)}</span></div>
-            <p>${escapeHtml(template.description || "暂无背景信息")}</p>
+            <p>${escapeHtml(template.description || t("暂无背景信息"))}</p>
           </button>
-          <div class="overview-meta"><span>${count}份记录</span>${isCurrent ? '<span class="current-chip">当前问卷</span>' : ""}${config ? '<span class="analysis-chip">支持简易分析</span>' : ""}</div>
+          <div class="overview-meta"><span>${t("{0}份记录", count)}</span>${isCurrent ? `<span class="current-chip">${t("当前问卷")}</span>` : ""}${config ? `<span class="analysis-chip">${t("支持简易分析")}</span>` : ""}</div>
         </div>
         <div class="overview-question-list">${questions}</div>
-        <button class="overview-add-question" type="button" data-action="open-question-type-picker" data-key="${escapeHtml(sourceTemplate.key)}" aria-label="增加问题"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-        ${state.editorDirty ? '<button class="editor-discard-link" type="button" data-action="discard-template-editor">放弃本次修改</button>' : ""}
-        <button class="overview-delete-link" type="button" data-action="delete-template" data-key="${escapeHtml(sourceTemplate.key)}">删除此问卷</button>
+        <button class="overview-add-question" type="button" data-action="open-question-type-picker" data-key="${escapeHtml(sourceTemplate.key)}" aria-label="${t("增加问题")}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        ${state.editorDirty ? `<button class="editor-discard-link" type="button" data-action="discard-template-editor">${t("放弃本次修改")}</button>` : ""}
+        <button class="overview-delete-link" type="button" data-action="delete-template" data-key="${escapeHtml(sourceTemplate.key)}">${t("删除此问卷")}</button>
       </div>
       <footer class="overview-footer ${state.editorDirty ? "overview-footer-actions" : ""}">
         ${state.editorDirty
-          ? '<button class="primary-button" type="button" data-action="save-template-editor">保存问卷</button><button class="secondary-button" type="button" data-action="save-template-editor-copy">另存为副本</button>'
-          : `<button class="primary-button" type="button" data-action="select-template" data-key="${escapeHtml(sourceTemplate.key)}">选择此问卷</button>`}
+          ? `<button class="primary-button" type="button" data-action="save-template-editor">${t("保存问卷")}</button><button class="secondary-button" type="button" data-action="save-template-editor-copy">${t("另存为副本")}</button>`
+          : `<button class="primary-button" type="button" data-action="select-template" data-key="${escapeHtml(sourceTemplate.key)}">${t("选择此问卷")}</button>`}
       </footer>
     </section>
     ${typePicker}`;
@@ -659,7 +686,7 @@ function renderTemplateOverview() {
         render();
         restoreWindowScroll(scrollTop);
         await persistTemplateEditorDraft();
-        showToast("问题顺序已调整");
+        showToast(t("问题顺序已调整"));
       }
     });
   }
@@ -693,10 +720,10 @@ function clearTemplateEditorState() {
 }
 
 async function beginTemplateEditor(key, destination = "templateOverview", questionIndex = null) {
-  const template = normalizeStoredOptions(await getTemplate(key));
+  const template = displayTemplate(await getTemplate(key));
   if (!template) return;
   if (await getDraft(template.key)) {
-    showToast("这份问卷还有未完成草稿，请先完成或废弃草稿");
+    showToast(t("这份问卷还有未完成草稿，请先完成或废弃草稿"));
     return;
   }
   const saved = await getSetting(editorDraftSettingKey(key), null);
@@ -712,7 +739,7 @@ async function beginTemplateEditor(key, destination = "templateOverview", questi
 }
 
 async function duplicateQuestionnaire(key) {
-  const source = normalizeStoredOptions(await getTemplate(key));
+  const source = displayTemplate(await getTemplate(key));
   if (!source) return;
   const copy = validateTemplate(duplicateTemplate(source, analysisConfig(source)));
   await putTemplate(copy);
@@ -720,7 +747,7 @@ async function duplicateQuestionnaire(key) {
   await loadTemplateCounts();
   state.view = "templates";
   renderTemplates();
-  showToast("已建立问卷副本，不包含记录和填写草稿");
+  showToast(t("已建立问卷副本，不包含记录和填写草稿"));
 }
 
 function renderTemplateMetaEditor() {
@@ -728,13 +755,13 @@ function renderTemplateMetaEditor() {
   if (!template) return beginTemplateEditor(state.editorSourceKey || "");
   app.innerHTML = `
     <section class="screen editor-form-screen">
-      ${pageHeader("问卷信息", "editor-overview")}
+      ${pageHeader(t("问卷信息"), "editor-overview")}
       <div class="page-content editor-form-content" data-editor-meta-form>
-        <label class="editor-field"><span>问卷标题</span><input type="text" data-editor-template-title value="${escapeHtml(template.title)}" autocomplete="off" /></label>
-        <label class="editor-field"><span>背景信息</span><textarea data-editor-template-description rows="7" placeholder="说明研究背景、对象或测试产品">${escapeHtml(template.description || "")}</textarea></label>
-        <p class="editor-help">背景信息会显示在首页，内容过长时首页只显示前几行，问卷概览会显示完整内容。</p>
+        <label class="editor-field"><span>${t("问卷标题")}</span><input type="text" data-editor-template-title value="${escapeHtml(template.title)}" autocomplete="off" /></label>
+        <label class="editor-field"><span>${t("背景信息")}</span><textarea data-editor-template-description rows="7" placeholder="${t("说明研究背景、对象或测试产品")}">${escapeHtml(template.description || "")}</textarea></label>
+        <p class="editor-help">${t("背景信息会显示在首页，内容过长时首页只显示前几行，问卷概览会显示完整内容。")}</p>
       </div>
-      <footer class="editor-form-footer"><button class="primary-button" type="button" data-action="editor-overview">完成</button></footer>
+      <footer class="editor-form-footer"><button class="primary-button" type="button" data-action="editor-overview">${t("完成")}</button></footer>
     </section>`;
 }
 
@@ -742,16 +769,16 @@ function optionEditorHtml(field) {
   return (field.options || []).map((option, index) => `
     <div class="editor-option-card" data-editor-option="${index}">
       <div class="editor-option-heading">
-        <label class="editor-field compact"><span>选项${index + 1}</span><input type="text" data-option-label value="${escapeHtml(option.label)}" /></label>
-        <button type="button" class="editor-remove-option" data-action="remove-editor-option" data-index="${index}" aria-label="删除选项${index + 1}">删除</button>
+        <label class="editor-field compact"><span>${t("选项{0}", index + 1)}</span><input type="text" data-option-label value="${escapeHtml(option.label)}" /></label>
+        <button type="button" class="editor-remove-option" data-action="remove-editor-option" data-index="${index}" aria-label="${t("删除选项{0}", index + 1)}">${t("删除")}</button>
       </div>
-      <label class="editor-check"><input type="checkbox" data-option-text-input ${option.textInput ? "checked" : ""} />选择后允许补充文字</label>
+      <label class="editor-check"><input type="checkbox" data-option-text-input ${option.textInput ? "checked" : ""} />${t("选择后允许补充文字")}</label>
       <div class="editor-option-text-config ${option.textInput ? "" : "is-disabled"}">
-        <label class="editor-field compact"><span>补充文字标题</span><input type="text" data-option-text-label value="${escapeHtml(option.textInput?.label || "请说明")}" ${option.textInput ? "" : "disabled"} /></label>
-        <label class="editor-field compact"><span>输入提示</span><input type="text" data-option-text-placeholder value="${escapeHtml(option.textInput?.placeholder || "请输入具体情况")}" ${option.textInput ? "" : "disabled"} /></label>
-        <label class="editor-check"><input type="checkbox" data-option-text-required ${option.textInput?.required !== false ? "checked" : ""} ${option.textInput ? "" : "disabled"} />选择后必须填写补充文字</label>
+        <label class="editor-field compact"><span>${t("补充文字标题")}</span><input type="text" data-option-text-label value="${escapeHtml(option.textInput?.label || t("请说明"))}" ${option.textInput ? "" : "disabled"} /></label>
+        <label class="editor-field compact"><span>${t("输入提示")}</span><input type="text" data-option-text-placeholder value="${escapeHtml(option.textInput?.placeholder || t("请输入具体情况"))}" ${option.textInput ? "" : "disabled"} /></label>
+        <label class="editor-check"><input type="checkbox" data-option-text-required ${option.textInput?.required !== false ? "checked" : ""} ${option.textInput ? "" : "disabled"} />${t("选择后必须填写补充文字")}</label>
       </div>
-      ${field.type === "multiChoice" ? `<label class="editor-check"><input type="checkbox" data-option-exclusive ${option.exclusive ? "checked" : ""} />与其他选项互斥</label>` : ""}
+      ${field.type === "multiChoice" ? `<label class="editor-check"><input type="checkbox" data-option-exclusive ${option.exclusive ? "checked" : ""} />${t("与其他选项互斥")}</label>` : ""}
     </div>`).join("");
 }
 
@@ -761,63 +788,63 @@ function ratingLabelsHtml(field) {
   return Array.from({ length: Math.max(0, Math.min(10, max - min + 1)) }, (_, offset) => {
     const value = min + offset;
     const item = field.labels?.[String(value)] || {};
-    return `<div class="editor-rating-row"><strong>${value}分</strong><input type="text" data-rating-short="${value}" value="${escapeHtml(item.short || "")}" placeholder="简短名称" /><textarea rows="2" data-rating-help="${value}" placeholder="帮助理解的说明">${escapeHtml(item.help || "")}</textarea></div>`;
+    return `<div class="editor-rating-row"><strong>${t("{0}分", value)}</strong><input type="text" data-rating-short="${value}" value="${escapeHtml(item.short || "")}" placeholder="${t("简短名称")}" /><textarea rows="2" data-rating-help="${value}" placeholder="${t("帮助理解的说明")}">${escapeHtml(item.help || "")}</textarea></div>`;
   }).join("");
 }
 
 function questionSpecificEditorHtml(field) {
   if (field.type === "timedTask") {
     return `
-      <label class="editor-field"><span>阶段（选填）</span><input type="text" data-task-stage value="${escapeHtml(field.stage || "")}" placeholder="例如直觉操作" /></label>
-      <label class="editor-field"><span>快捷记录（选填，每行一项）</span><textarea rows="3" data-task-event-labels placeholder="例如误触">${escapeHtml(field.eventLabels?.join("\n") || "")}</textarea></label>`;
+      <label class="editor-field"><span>${t("阶段（选填）")}</span><input type="text" data-task-stage value="${escapeHtml(field.stage || "")}" placeholder="${t("例如直觉操作")}" /></label>
+      <label class="editor-field"><span>${t("快捷记录（选填，每行一项）")}</span><textarea rows="3" data-task-event-labels placeholder="${t("例如误触")}">${escapeHtml(field.eventLabels?.join("\n") || "")}</textarea></label>`;
   }
   if (["shortText", "longText"].includes(field.type)) {
     return `
-      <label class="editor-field"><span>输入提示</span><input type="text" data-field-placeholder value="${escapeHtml(field.placeholder || "")}" /></label>
-      ${field.type === "shortText" ? `<label class="editor-check"><input type="checkbox" data-field-anonymous ${field.allowAnonymous ? "checked" : ""} />允许匿名记录</label>` : ""}`;
+      <label class="editor-field"><span>${t("输入提示")}</span><input type="text" data-field-placeholder value="${escapeHtml(field.placeholder || "")}" /></label>
+      ${field.type === "shortText" ? `<label class="editor-check"><input type="checkbox" data-field-anonymous ${field.allowAnonymous ? "checked" : ""} />${t("允许匿名记录")}</label>` : ""}`;
   }
   if (field.type === "number") {
     return `
       <div class="editor-two-columns">
-        <label class="editor-field"><span>单位</span><input type="text" data-field-unit value="${escapeHtml(field.unit || "")}" /></label>
-        <label class="editor-field"><span>输入提示</span><input type="text" data-field-placeholder value="${escapeHtml(field.placeholder || "")}" /></label>
+        <label class="editor-field"><span>${t("单位")}</span><input type="text" data-field-unit value="${escapeHtml(field.unit || "")}" /></label>
+        <label class="editor-field"><span>${t("输入提示")}</span><input type="text" data-field-placeholder value="${escapeHtml(field.placeholder || "")}" /></label>
       </div>
-      <label class="editor-check"><input type="checkbox" data-field-integer ${field.integer ? "checked" : ""} />只允许整数</label>`;
+      <label class="editor-check"><input type="checkbox" data-field-integer ${field.integer ? "checked" : ""} />${t("只允许整数")}</label>`;
   }
   if (field.type === "repeatedNumber") {
     return `
       <div class="editor-two-columns">
-        <label class="editor-field"><span>最多填写次数</span><input type="number" min="2" max="10" inputmode="numeric" data-field-repeat-count value="${field.repeatCount || 3}" /></label>
-        <label class="editor-field"><span>最少填写数量</span><input type="number" min="${field.required ? 1 : 0}" max="${field.repeatCount}" inputmode="numeric" data-field-min-entries value="${minimumEntries(field)}" /></label>
+        <label class="editor-field"><span>${t("最多填写次数")}</span><input type="number" min="2" max="10" inputmode="numeric" data-field-repeat-count value="${field.repeatCount || 3}" /></label>
+        <label class="editor-field"><span>${t("最少填写数量")}</span><input type="number" min="${field.required ? 1 : 0}" max="${field.repeatCount}" inputmode="numeric" data-field-min-entries value="${minimumEntries(field)}" /></label>
       </div>
       <div class="editor-two-columns">
-        <label class="editor-field"><span>单位</span><input type="text" data-field-unit value="${escapeHtml(field.unit || "")}" /></label>
-        <label class="editor-field"><span>输入提示</span><input type="text" data-field-placeholder value="${escapeHtml(field.placeholder || "")}" /></label>
+        <label class="editor-field"><span>${t("单位")}</span><input type="text" data-field-unit value="${escapeHtml(field.unit || "")}" /></label>
+        <label class="editor-field"><span>${t("输入提示")}</span><input type="text" data-field-placeholder value="${escapeHtml(field.placeholder || "")}" /></label>
       </div>`;
   }
   if (["singleChoice", "multiChoice"].includes(field.type)) {
-    return `<div class="editor-options"><h3>选项</h3>${optionEditorHtml(field)}<button class="secondary-button editor-add-option" type="button" data-action="add-editor-option">增加选项</button></div>`;
+    return `<div class="editor-options"><h3>${t("选项")}</h3>${optionEditorHtml(field)}<button class="secondary-button editor-add-option" type="button" data-action="add-editor-option">${t("增加选项")}</button></div>`;
   }
   if (field.type === "rating") {
     return `
       <div class="editor-two-columns">
-        <label class="editor-field"><span>最低分</span><input type="number" min="0" max="9" inputmode="numeric" data-field-rating-min value="${field.min ?? 1}" /></label>
-        <label class="editor-field"><span>最高分</span><input type="number" min="1" max="10" inputmode="numeric" data-field-rating-max value="${field.max ?? 5}" /></label>
+        <label class="editor-field"><span>${t("最低分")}</span><input type="number" min="0" max="9" inputmode="numeric" data-field-rating-min value="${field.min ?? 1}" /></label>
+        <label class="editor-field"><span>${t("最高分")}</span><input type="number" min="1" max="10" inputmode="numeric" data-field-rating-max value="${field.max ?? 5}" /></label>
       </div>
-      <label class="editor-check"><input type="checkbox" data-field-rating-unknown ${field.unknownOption ? "checked" : ""} />提供“无法判断”选项</label>
-      <label class="editor-field"><span>无法判断选项名称</span><input type="text" data-field-rating-unknown-label value="${escapeHtml(field.unknownOption?.label || "无法判断")}" /></label>
-      <div class="editor-rating-labels"><h3>每档说明</h3>${ratingLabelsHtml(field)}</div>`;
+      <label class="editor-check"><input type="checkbox" data-field-rating-unknown ${field.unknownOption ? "checked" : ""} />${t("提供“无法判断”选项")}</label>
+      <label class="editor-field"><span>${t("无法判断选项名称")}</span><input type="text" data-field-rating-unknown-label value="${escapeHtml(field.unknownOption?.label || t("无法判断"))}" /></label>
+      <div class="editor-rating-labels"><h3>${t("每档说明")}</h3>${ratingLabelsHtml(field)}</div>`;
   }
   if (field.type === "section") return "";
   const settings = field.type === "imageAngle"
-    ? `角度范围 ${field.angle.min}° ～ ${field.angle.max}° · 步长 ${field.angle.step}°`
+    ? t("角度范围 {0}° ～ {1}° · 步长 {2}°", field.angle.min, field.angle.max, field.angle.step)
     : field.levels?.map((level) => level.label).join(" · ") || "";
-  return `<div class="editor-readonly-preview" aria-label="问题内容（只读）">
-    <h2>${escapeHtml(field.label)}${field.required ? '<span class="required-mark" aria-label="必填">*</span>' : ""}</h2>
+  return `<div class="editor-readonly-preview" aria-label="${t("问题内容（只读）")}">
+    <h2>${escapeHtml(field.label)}${field.required ? `<span class="required-mark" aria-label="${t("必填")}">*</span>` : ""}</h2>
     ${field.description ? `<p class="editor-preview-description">${escapeHtml(field.description)}</p>` : ""}
     ${field.image?.src ? `<img class="editor-preview-image" src="${escapeHtml(field.image.src)}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
     ${settings ? `<p class="editor-help">${escapeHtml(settings)}</p>` : ""}
-    <p class="editor-help">此专用题型仅供预览，内容由问卷 JSON 配置。</p>
+    <p class="editor-help">${t("此专用题型仅供预览，内容由问卷 JSON 配置。")}</p>
   </div>`;
 }
 
@@ -830,17 +857,17 @@ function renderQuestionEditor() {
   }
   const editable = EDITABLE_FIELD_TYPES.some((item) => item.value === field.type);
   const typePicker = state.questionTypePickerOpen && state.questionTypePickerMode === "change" ? `
-    <div class="editor-type-popover" role="dialog" aria-label="选择问题类型">
-      <div class="editor-type-popover-heading"><strong>选择问题类型</strong></div>
+    <div class="editor-type-popover" role="dialog" aria-label="${t("选择问题类型")}">
+      <div class="editor-type-popover-heading"><strong>${t("选择问题类型")}</strong></div>
       <div class="question-type-list">${questionTypePickerHtml("change")}</div>
     </div>` : "";
   app.innerHTML = `
     <section class="screen editor-form-screen">
-      ${pageHeader("编辑问题", "leave-question-editor")}
+      ${pageHeader(t("编辑问题"), "leave-question-editor")}
       <div class="page-content editor-form-content" data-editor-question-form>
         <div class="editor-type-anchor">
           <button class="editor-type-label" type="button" data-action="open-question-type-picker" data-mode="change" ${editable ? "" : "disabled"}>
-            <span>题型</span>
+            <span>${t("题型")}</span>
             <strong>
               <span>${escapeHtml(fieldTypeName(field.type))}</span>
               <img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />
@@ -849,15 +876,15 @@ function renderQuestionEditor() {
           ${typePicker}
         </div>
         ${editable ? `
-          <label class="editor-field"><span>${field.type === "section" ? "标题" : "问题"}</span><input type="text" data-field-label value="${escapeHtml(field.label)}" /></label>
-          <label class="editor-field"><span>${field.type === "section" ? "备注" : "补充说明"}</span><textarea rows="4" data-field-description>${escapeHtml(field.description || "")}</textarea></label>
-          ${field.type === "section" ? "" : `<label class="editor-check"><input type="checkbox" data-field-required ${field.required ? "checked" : ""} />必填问题</label>`}
+          <label class="editor-field"><span>${field.type === "section" ? t("标题") : t("问题")}</span><input type="text" data-field-label value="${escapeHtml(field.label)}" /></label>
+          <label class="editor-field"><span>${field.type === "section" ? t("备注") : t("补充说明")}</span><textarea rows="4" data-field-description>${escapeHtml(field.description || "")}</textarea></label>
+          ${field.type === "section" ? "" : `<label class="editor-check"><input type="checkbox" data-field-required ${field.required ? "checked" : ""} />${t("必填问题")}</label>`}
           ${questionSpecificEditorHtml(field)}
-          ${field.image?.src ? '<p class="editor-help">这道题包含现有图片。图片会被保留，当前编辑器暂不支持替换图片。</p>' : ""}
+          ${field.image?.src ? `<p class="editor-help">${t("这道题包含现有图片。图片会被保留，当前编辑器暂不支持替换图片。")}</p>` : ""}
         ` : questionSpecificEditorHtml(field)}
-        <button class="editor-delete-question" type="button" data-action="delete-editor-question">删除该问题</button>
+        <button class="editor-delete-question" type="button" data-action="delete-editor-question">${t("删除该问题")}</button>
       </div>
-      <footer class="editor-form-footer"><button class="primary-button" type="button" data-action="editor-overview">完成</button></footer>
+      <footer class="editor-form-footer"><button class="primary-button" type="button" data-action="editor-overview">${t("完成")}</button></footer>
     </section>`;
 }
 
@@ -900,8 +927,8 @@ function captureQuestionEditor() {
       if (element.querySelector("[data-option-text-input]")?.checked) {
         option.textInput = {
           ...(option.textInput || {}),
-          label: element.querySelector("[data-option-text-label]")?.value || "请说明",
-          placeholder: element.querySelector("[data-option-text-placeholder]")?.value || "请输入具体情况",
+          label: element.querySelector("[data-option-text-label]")?.value || t("请说明"),
+          placeholder: element.querySelector("[data-option-text-placeholder]")?.value || t("请输入具体情况"),
           required: Boolean(element.querySelector("[data-option-text-required]")?.checked)
         };
       } else delete option.textInput;
@@ -914,8 +941,8 @@ function captureQuestionEditor() {
     field.min = Number(value("[data-field-rating-min]"));
     field.max = Number(value("[data-field-rating-max]"));
     if (checked("[data-field-rating-unknown]")) {
-      field.unknownOption = field.unknownOption || { id: "unknown", label: "无法判断" };
-      field.unknownOption.label = value("[data-field-rating-unknown-label]") || "无法判断";
+      field.unknownOption = field.unknownOption || { id: "unknown", label: t("无法判断") };
+      field.unknownOption.label = value("[data-field-rating-unknown-label]") || t("无法判断");
     } else delete field.unknownOption;
     field.labels = field.labels || {};
     app.querySelectorAll("[data-rating-short]").forEach((input) => {
@@ -962,8 +989,9 @@ function resetQuestionEditSession() {
 
 async function saveTemplateEditor() {
   if (!state.editorTemplate || !state.editorSourceKey) return;
-  const source = normalizeStoredOptions(await getTemplate(state.editorSourceKey));
-  if (!source) throw new Error("原问卷已经不存在");
+  const stored = await getTemplate(state.editorSourceKey);
+  const source = displayTemplate(deepClone(stored));
+  if (!source) throw new Error(t("原问卷已经不存在"));
   const changesFields = JSON.stringify(source.fields) !== JSON.stringify(state.editorTemplate.fields);
   let version = source.version;
   if (changesFields && await countRecords(source.key)) {
@@ -973,9 +1001,9 @@ async function saveTemplateEditor() {
       version = next === version ? `${version}.1` : next;
     }
     if (!(await showConfirm({
-      title: "保存为新版本？",
-      message: `原样本保留在 V${source.version}，新版本 V${version} 从零开始采集。可在问卷概览中切换版本。`,
-      confirmLabel: "保存新版本"
+      title: t("保存为新版本？"),
+      message: t("原样本保留在 V{0}，新版本 V{1} 从零开始采集。可在问卷概览中切换版本。", source.version, version),
+      confirmLabel: t("保存新版本")
     }))) return;
   }
   const candidate = validateTemplate({
@@ -984,19 +1012,27 @@ async function saveTemplateEditor() {
     version,
     importedAt: nowIso()
   });
+  // Display-only translations must not overwrite saved questions or analysis labels.
+  if (!changesFields && english) {
+    candidate.fields = stored.fields;
+    if (candidate.title === source.title) candidate.title = stored.title;
+    if (candidate.description === source.description) candidate.description = stored.description;
+    if (stored.analysis) candidate.analysis = stored.analysis;
+    if (stored.analyses) candidate.analyses = stored.analyses;
+  }
   await saveEditedQuestionnaire(candidate, editorDraftSettingKey(source.key), source.key);
   clearTemplateEditorState();
   await refreshContext();
   await loadTemplateCounts();
   state.templateSelectionKey = candidate.key;
   await openTemplateOverview(candidate.key);
-  showToast("问卷已保存", 2600, "aboveOverviewFooter");
+  showToast(t("问卷已保存"), 2600, "aboveOverviewFooter");
 }
 
 async function saveTemplateEditorCopy() {
   if (!state.editorTemplate || !state.editorSourceKey) return;
-  const source = normalizeStoredOptions(await getTemplate(state.editorSourceKey));
-  if (!source) throw new Error("原问卷已经不存在");
+  const source = displayTemplate(await getTemplate(state.editorSourceKey));
+  if (!source) throw new Error(t("原问卷已经不存在"));
   const candidate = validateTemplate({
     ...duplicateTemplate(state.editorTemplate, analysisConfig(state.editorTemplate)),
     importedAt: nowIso()
@@ -1009,12 +1045,12 @@ async function saveTemplateEditorCopy() {
   await loadTemplateCounts();
   state.templateSelectionKey = candidate.key;
   await openTemplateOverview(candidate.key);
-  showToast("问卷已另存为副本，并设为当前问卷", 2600, "aboveOverviewFooter");
+  showToast(t("问卷已另存为副本，并设为当前问卷"), 2600, "aboveOverviewFooter");
 }
 
 async function discardTemplateEditor() {
   if (!state.editorSourceKey) return;
-  const confirmed = await showConfirm({ title: "放弃问卷修改？", message: "尚未保存为正式版本的问卷修改将被删除。", confirmLabel: "放弃修改" });
+  const confirmed = await showConfirm({ title: t("放弃问卷修改？"), message: t("尚未保存为正式版本的问卷修改将被删除。"), confirmLabel: t("放弃修改") });
   if (!confirmed) return;
   const sourceKey = state.editorSourceKey;
   await deleteSetting(editorDraftSettingKey(sourceKey));
@@ -1029,7 +1065,7 @@ async function leaveTemplateEditor() {
   const sourceKey = state.editorSourceKey;
   clearTemplateEditorState();
   await openTemplateOverview(sourceKey);
-  showToast("问卷修改草稿已保存");
+  showToast(t("问卷修改草稿已保存"));
 }
 
 async function leaveTemplateOverview() {
@@ -1040,10 +1076,10 @@ async function leaveTemplateOverview() {
     return;
   }
   const confirmed = await showConfirm({
-    title: "问卷修改尚未保存",
-    message: "返回问卷管理将放弃这次对问卷的全部修改。",
-    confirmLabel: "放弃更改",
-    cancelLabel: "继续编辑"
+    title: t("问卷修改尚未保存"),
+    message: t("返回问卷管理将放弃这次对问卷的全部修改。"),
+    confirmLabel: t("放弃更改"),
+    cancelLabel: t("继续编辑")
   });
   if (!confirmed) return;
   await deleteSetting(editorDraftSettingKey(state.editorSourceKey));
@@ -1059,10 +1095,10 @@ async function leaveQuestionEditor() {
   const changed = state.editorQuestionWasNew || JSON.stringify(state.editorTemplate.fields[index]) !== JSON.stringify(state.editorQuestionOriginal);
   if (changed) {
     const confirmed = await showConfirm({
-      title: "问题编辑尚未保存",
-      message: "返回问卷概览将放弃这次对该问题的修改。",
-      confirmLabel: "放弃更改",
-      cancelLabel: "继续编辑"
+      title: t("问题编辑尚未保存"),
+      message: t("返回问卷概览将放弃这次对该问题的修改。"),
+      confirmLabel: t("放弃更改"),
+      cancelLabel: t("继续编辑")
     });
     if (!confirmed) return;
     if (state.editorQuestionWasNew) state.editorTemplate.fields.splice(index, 1);
@@ -1131,13 +1167,13 @@ async function changeEditorQuestionType(type) {
     return;
   }
   if (questionUsesAnalysis(state.editorTemplate, field.id)) {
-    showToast("这个问题用于简易分析，不能更换题型");
+    showToast(t("这个问题用于简易分析，不能更换题型"));
     return;
   }
   const confirmed = await showConfirm({
-    title: "更换问题类型？",
-    message: `将“${fieldTypeName(field.type)}”改为“${fieldTypeName(type)}”后，原题型的选项、单位或评分设置会被重置。问题名称和说明会保留。`,
-    confirmLabel: "更换题型"
+    title: t("更换问题类型？"),
+    message: t("将“{0}”改为“{1}”后，原题型的选项、单位或评分设置会被重置。问题名称和说明会保留。", fieldTypeName(field.type), fieldTypeName(type)),
+    confirmLabel: t("更换题型")
   });
   if (!confirmed) return;
   captureQuestionEditor();
@@ -1146,14 +1182,14 @@ async function changeEditorQuestionType(type) {
   state.questionTypePickerOpen = false;
   state.questionTypePickerMode = null;
   render();
-  showToast(`已改为${fieldTypeName(type)}`);
+  showToast(t("已改为{0}", fieldTypeName(type)));
 }
 
 async function addEditorOption() {
   captureQuestionEditor();
   const field = state.editorTemplate?.fields?.[state.editorQuestionIndex];
   if (!field || !["singleChoice", "multiChoice"].includes(field.type)) return;
-  field.options.push({ id: newOptionId(field), label: `选项${field.options.length + 1}` });
+  field.options.push({ id: newOptionId(field), label: t("选项{0}", field.options.length + 1) });
   renderQuestionEditor();
 }
 
@@ -1162,7 +1198,7 @@ async function removeEditorOption(index) {
   const field = state.editorTemplate?.fields?.[state.editorQuestionIndex];
   if (!field || !Array.isArray(field.options)) return;
   if (field.options.length <= 1) {
-    showToast("选择题至少需要保留一个选项");
+    showToast(t("选择题至少需要保留一个选项"));
     return;
   }
   field.options.splice(Number(index), 1);
@@ -1177,17 +1213,17 @@ async function deleteOverviewQuestion(key, index) {
   const field = state.editorTemplate.fields[fieldIndex];
   if (!field) return;
   if (state.editorTemplate.fields.length <= 1) {
-    showToast("问卷至少需要保留一个问题或说明");
+    showToast(t("问卷至少需要保留一个问题或说明"));
     return;
   }
   if (questionUsesAnalysis(state.editorTemplate, field.id)) {
-    showToast("这个问题用于简易分析，当前版本不能删除");
+    showToast(t("这个问题用于简易分析，当前版本不能删除"));
     return;
   }
   const confirmed = await showConfirm({
-    title: "删除该问题？",
-    message: `将从修改稿移除“${field.label}”。如有已保存的样本，原问卷及样本会保留。`,
-    confirmLabel: "删除问题"
+    title: t("删除该问题？"),
+    message: t("将从修改稿移除“{0}”。如有已保存的样本，原问卷及样本会保留。", field.label),
+    confirmLabel: t("删除问题")
   });
   if (!confirmed) return;
   if (state.editorTemplate.recordLabelField === field.id) delete state.editorTemplate.recordLabelField;
@@ -1197,24 +1233,24 @@ async function deleteOverviewQuestion(key, index) {
   state.view = "templateOverview";
   render();
   restoreWindowScroll(scrollTop);
-  showToast("问题已从修改稿中删除");
+  showToast(t("问题已从修改稿中删除"));
 }
 
 async function deleteEditorQuestion() {
   const field = state.editorTemplate?.fields?.[state.editorQuestionIndex];
   if (!field) return;
   if (state.editorTemplate.fields.length <= 1) {
-    showToast("问卷至少需要保留一个问题或说明");
+    showToast(t("问卷至少需要保留一个问题或说明"));
     return;
   }
   if (questionUsesAnalysis(state.editorTemplate, field.id)) {
-    showToast("这个问题用于简易分析，当前版本不能删除");
+    showToast(t("这个问题用于简易分析，当前版本不能删除"));
     return;
   }
   const confirmed = await showConfirm({
-    title: "删除该问题？",
-    message: `将从修改稿移除“${field.label}”。如有已保存的样本，原问卷及样本会保留。`,
-    confirmLabel: "删除问题"
+    title: t("删除该问题？"),
+    message: t("将从修改稿移除“{0}”。如有已保存的样本，原问卷及样本会保留。", field.label),
+    confirmLabel: t("删除问题")
   });
   if (!confirmed) return;
   if (state.editorTemplate.recordLabelField === field.id) delete state.editorTemplate.recordLabelField;
@@ -1224,7 +1260,7 @@ async function deleteEditorQuestion() {
   resetQuestionEditSession();
   state.view = "templateOverview";
   render();
-  showToast("问题已从修改稿中删除");
+  showToast(t("问题已从修改稿中删除"));
 }
 
 function recordName(record) {
@@ -1235,7 +1271,7 @@ function recordName(record) {
     || fields.find((item) => item.type === "shortText" && /姓名|name/i.test(`${item.id} ${item.label}`))
     || fields.find((item) => item.type === "shortText");
   const value = field ? formatAnswer(field, record.answers[field.id], { forList: true }) : "";
-  return value || "未填写姓名";
+  return value || t("未填写姓名");
 }
 
 function simpleAnswer(record, fieldId) {
@@ -1246,18 +1282,18 @@ function simpleAnswer(record, fieldId) {
 function renderRecords() {
   const records = state.records.map((record) => `
     <div class="swipe-row record-swipe-row" data-swipe-row data-record-row="${escapeHtml(record.id)}" data-swipe-offset="64">
-      <div class="swipe-actions" aria-label="样本操作">
-        <button class="swipe-action swipe-delete" type="button" data-action="delete-record-by-id" data-id="${escapeHtml(record.id)}" aria-label="删除${escapeHtml(recordName(record))}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button>
+      <div class="swipe-actions" aria-label="${t("样本操作")}">
+        <button class="swipe-action swipe-delete" type="button" data-action="delete-record-by-id" data-id="${escapeHtml(record.id)}" aria-label="${t("删除{0}", escapeHtml(recordName(record)))}"><img src="${ICON_TRASH}" alt="" width="20" height="20" /></button>
       </div>
       <button class="swipe-content record-card" type="button" data-action="open-record" data-id="${escapeHtml(record.id)}">
         <span class="record-copy">
           <span class="record-card-main">
             <span class="record-name">${escapeHtml(recordName(record))}</span>
-            <span class="record-demographics">${escapeHtml([simpleAnswer(record, "gender"), simpleAnswer(record, "age") ? `${simpleAnswer(record, "age")}岁` : ""].filter(Boolean).join(" / "))}</span>
+            <span class="record-demographics">${escapeHtml([simpleAnswer(record, "gender"), simpleAnswer(record, "age") ? t("{0}岁", simpleAnswer(record, "age")) : ""].filter(Boolean).join(" / "))}</span>
           </span>
           <span class="record-times">
-            <span>首次保存 ${escapeHtml(formatDateTime(record.createdAt))}</span>
-            <span class="record-updated">最后修改 ${escapeHtml(formatDateTime(record.updatedAt))}</span>
+            <span>${t("首次保存 {0}", escapeHtml(formatDateTime(record.createdAt)))}</span>
+            <span class="record-updated">${t("最后修改 {0}", escapeHtml(formatDateTime(record.updatedAt)))}</span>
           </span>
         </span>
         <img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />
@@ -1266,11 +1302,11 @@ function renderRecords() {
 
   app.innerHTML = `
     <section class="screen">
-      ${pageHeader("已记录样本")}
+      ${pageHeader(t("已记录样本"))}
       <div class="page-content records-content">
-        <p class="section-title records-heading">共 ${state.records.length} 份记录</p>
-        <div class="record-list ${records ? "has-records" : ""}">${records || '<div class="empty-state card">还没有已记录样本</div>'}</div>
-        ${records ? '<p class="swipe-hint">向左滑动记录可删除</p>' : ""}
+        <p class="section-title records-heading">${t("共 {0} 份记录", state.records.length)}</p>
+        <div class="record-list ${records ? "has-records" : ""}">${records || `<div class="empty-state card">${t("还没有已记录样本")}</div>`}</div>
+        ${records ? `<p class="swipe-hint">${t("向左滑动记录可删除")}</p>` : ""}
       </div>
     </section>`;
   bindSwipeRows();
@@ -1289,10 +1325,10 @@ function renderRecordDetail() {
     if (field.type === "section") return "";
     displayIndex += 1;
     return `
-      <button class="detail-row" type="button" data-action="edit-record-at" data-field-index="${fieldIndex}" aria-label="编辑${escapeHtml(field.label)}">
+      <button class="detail-row" type="button" data-action="edit-record-at" data-field-index="${fieldIndex}" aria-label="${t("编辑{0}", escapeHtml(field.label))}">
         <span class="detail-row-copy">
           <span class="detail-label">${field.questionNumber || displayIndex}. ${questionLabelHtml(field)}</span>
-          <span class="detail-value">${escapeHtml(formatAnswer(field, record.answers[field.id]) || "未填写")}</span>
+          <span class="detail-value">${escapeHtml(formatAnswer(field, record.answers[field.id]) || t("未填写"))}</span>
         </span>
         <img class="row-chevron" src="${ICON_CHEVRON_RIGHT}" alt="" width="16" height="16" />
       </button>`;
@@ -1300,18 +1336,18 @@ function renderRecordDetail() {
 
   app.innerHTML = `
     <section class="screen">
-      ${pageHeader("记录详情", "records")}
+      ${pageHeader(t("记录详情"), "records")}
       <div class="page-content detail-content">
         <div class="record-meta">
-          <span>记录 ${escapeHtml(record.recordNumber)}</span>
-          ${record.comparisonOrder ? `<span>测试顺序 ${comparisonOrderLabel(record.comparisonOrder)}</span>` : ""}
-          <span>首次保存 ${escapeHtml(formatDateTime(record.createdAt))}</span>
-          <span>最后修改 ${escapeHtml(formatDateTime(record.updatedAt))}</span>
+          <span>${t("记录 {0}", escapeHtml(record.recordNumber))}</span>
+          ${record.comparisonOrder ? `<span>${t("测试顺序 {0}", comparisonOrderLabel(record.comparisonOrder))}</span>` : ""}
+          <span>${t("首次保存 {0}", escapeHtml(formatDateTime(record.createdAt)))}</span>
+          <span>${t("最后修改 {0}", escapeHtml(formatDateTime(record.updatedAt)))}</span>
         </div>
         <div class="card detail-grid">${rows}</div>
       </div>
       <div class="detail-actions">
-        <button class="danger-button" type="button" data-action="delete-record">删除记录</button>
+        <button class="danger-button" type="button" data-action="delete-record">${t("删除记录")}</button>
       </div>
     </section>`;
 }
@@ -1326,7 +1362,7 @@ function renderTextField(field, answer, long = false, fieldIndex = state.formInd
     ? `<textarea class="textarea-input" data-field-input autocomplete="off" placeholder="${escapeHtml(field.placeholder || "")}">${escapeHtml(data.value || "")}</textarea>`
     : `<input class="text-input" data-field-input type="text" inputmode="text" autocomplete="off" value="${escapeHtml(data.value || "")}" placeholder="${escapeHtml(field.placeholder || "")}" ${data.anonymous ? "disabled" : ""} />`;
   const anonymous = field.allowAnonymous
-    ? `<label class="anonymous-row"><input type="checkbox" data-anonymous data-field-index="${fieldIndex}" ${data.anonymous ? "checked" : ""} /><span>${escapeHtml(field.anonymousLabel || "匿名")}</span></label>`
+    ? `<label class="anonymous-row"><input type="checkbox" data-anonymous data-field-index="${fieldIndex}" ${data.anonymous ? "checked" : ""} /><span>${escapeHtml(field.anonymousLabel || t("匿名"))}</span></label>`
     : "";
   return `<div class="field-wrap">${input}${anonymous}</div>`;
 }
@@ -1343,8 +1379,8 @@ function repeatedSummaryHtml(field, answer) {
   const stats = repeatedStats(answer);
   if (!stats.count) return "";
   const unit = field.unit ? ` ${escapeHtml(field.unit)}` : "";
-  const parts = [`平均值：${escapeHtml(stats.mean)}${unit}`];
-  if (stats.range) parts.push(`最大差值：${escapeHtml(stats.range)}${unit}`);
+  const parts = [t("平均值：{0}{1}", escapeHtml(stats.mean), unit)];
+  if (stats.range) parts.push(t("最大差值：{0}{1}", escapeHtml(stats.range), unit));
   return parts.map((part) => `<span>${part}</span>`).join("");
 }
 
@@ -1440,7 +1476,7 @@ function drawDistributionChart(svg, values, config, field, theme) {
     elements.push(`<rect x="${x}" y="${y}" width="${barWidth}" height="${plot.bottom - y}" fill="${theme.fill}" stroke="${theme.base}" stroke-width="1" />`);
     if (bin.count) {
       const labelY = Math.max(plot.top + 8, y - 9);
-      elements.push(`<text x="${x + barWidth / 2}" y="${labelY}" fill="#1f2937" font-size="11" text-anchor="middle" dominant-baseline="middle" style="${textStyle}">${bin.count}人</text>`);
+      elements.push(`<text x="${x + barWidth / 2}" y="${labelY}" fill="#1f2937" font-size="11" text-anchor="middle" dominant-baseline="middle" style="${textStyle}">${t("{0}人", bin.count)}</text>`);
       if (barWidth >= 44) {
         const percentage = bin.count / values.length * 100;
         elements.push(`<text x="${x + barWidth / 2}" y="${labelY + 12}" fill="#6b7280" font-size="9" text-anchor="middle" dominant-baseline="middle" style="${textStyle}">${percentage.toFixed(percentage >= 10 ? 0 : 1)}%</text>`);
@@ -1476,7 +1512,7 @@ function drawDistributionChart(svg, values, config, field, theme) {
   percentileGroups.forEach((group, index) => {
     const x = group.x;
     elements.push(`<line x1="${x}" y1="${plot.top}" x2="${x}" y2="${plot.bottom}" stroke="${theme.base}" stroke-width="1" stroke-dasharray="4 4" />`);
-    const labels = group.percentiles.map((value) => value === 50 ? "P50/中位数" : `P${value}`);
+    const labels = group.percentiles.map((value) => value === 50 ? t("P50/中位数") : `P${value}`);
     elements.push(`<text x="${x}" y="${13 + (index % 2) * 14}" fill="${theme.base}" font-size="10" font-weight="600" text-anchor="middle" dominant-baseline="middle" style="${textStyle}">${labels.join("/")} ${formatStatistic(group.value, values)}</text>`);
   });
 
@@ -1484,14 +1520,14 @@ function drawDistributionChart(svg, values, config, field, theme) {
     const value = model.start + (model.end - model.start) * index / 4;
     elements.push(`<text x="${xScale(value)}" y="${plot.bottom + 18}" fill="#6b7280" font-size="11" text-anchor="middle" dominant-baseline="middle" style="${textStyle}">${value.toFixed(1)}</text>`);
   }
-  elements.push(`<text x="12" y="${(plot.top + plot.bottom) / 2}" fill="#6b7280" font-size="11" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 12 ${(plot.top + plot.bottom) / 2})" style="${textStyle}">人数</text>`);
+  elements.push(`<text x="12" y="${(plot.top + plot.bottom) / 2}" fill="#6b7280" font-size="11" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 12 ${(plot.top + plot.bottom) / 2})" style="${textStyle}">${t("人数")}</text>`);
   const axisLabel = field.unit ? `${field.label}（${field.unit}）` : field.label;
   elements.push(`<text x="${(plot.left + plot.right) / 2}" y="${height - 9}" fill="#6b7280" font-size="11" text-anchor="middle" dominant-baseline="middle" style="${textStyle}">${escapeHtml(axisLabel)}</text>`);
 
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.dataset.binWidth = String(model.binWidth);
   svg.dataset.binMode = model.automatic ? "automatic" : "fixed";
-  svg.innerHTML = `<title>${escapeHtml(field.label)}分布图</title>${elements.join("")}`;
+  svg.innerHTML = `<title>${t("{0}分布图", escapeHtml(field.label))}</title>${elements.join("")}`;
 
   return { ...model, plot, width, height, xScale, unit: field.unit || "" };
 }
@@ -1512,7 +1548,7 @@ function updateChartCursor(chart, clientX) {
   cursor.style.left = `${left}%`;
   cursor.hidden = false;
   tooltip.style.left = `${Math.max(20, Math.min(80, left))}%`;
-  tooltip.textContent = `P${percentile.toFixed(0)} · ${value.toFixed(2)}${model.unit ? ` ${model.unit}` : ""} · 本区间${bin?.count || 0}人`;
+  tooltip.textContent = t("P{0} · {1}{2} · 本区间{3}人", percentile.toFixed(0), value.toFixed(2), model.unit ? ` ${model.unit}` : "", bin?.count || 0);
   tooltip.hidden = false;
 }
 
@@ -1546,7 +1582,7 @@ function initializeAnalysisCharts(configs, records = state.records) {
       const note = chart.closest(".analysis-chart-card")?.querySelector("[data-bin-width-note]");
       if (note) {
         const model = chart._distributionModel;
-        note.textContent = `${model.automatic ? "自动" : "固定"}分箱：每格 ${model.binWidth.toLocaleString("zh-CN", { maximumFractionDigits: 4 })} ${field.unit || ""}`;
+        note.textContent = t("{0}分箱：每格 {1} {2}", model.automatic ? t("自动") : t("固定"), model.binWidth.toLocaleString(language, { maximumFractionDigits: 4 }), field.unit || "");
       }
     };
     redrawers.push(redraw);
@@ -1558,13 +1594,13 @@ function initializeAnalysisCharts(configs, records = state.records) {
 }
 
 const STATISTIC_LABELS = {
-  count: "样本数",
-  mean: "平均数",
-  median: "中位数",
-  mode: "众数",
-  min: "最小值",
-  max: "最大值",
-  sd: "标准差",
+  count: t("样本数"),
+  mean: t("平均数"),
+  median: t("中位数"),
+  mode: t("众数"),
+  min: t("最小值"),
+  max: t("最大值"),
+  sd: t("标准差"),
   q1: "Q1",
   q3: "Q3"
 };
@@ -1572,7 +1608,7 @@ const STATISTIC_LABELS = {
 function statisticValueHtml(key, stats, values, unit) {
   if (key === "count") return String(stats.count);
   if (key === "mode") {
-    if (!stats.mode.length) return "无明显众数";
+    if (!stats.mode.length) return t("无明显众数");
     return `${stats.mode.map((value) => formatStatistic(value, values)).join(" / ")}${unit}`;
   }
   return `${formatStatistic(stats[key], values)}${stats[key] === null ? "" : unit}`;
@@ -1592,7 +1628,7 @@ function analysisStatisticsHtml(config, values, field) {
   const detailKeys = ["sd", "min", "max", "q1", "q3"].filter((key) => requested.includes(key));
   return `
     ${statisticGridHtml(primaryKeys, stats, values, field, "analysis-primary-stats")}
-    ${detailKeys.length ? `<details class="analysis-more"><summary>更多统计</summary>${statisticGridHtml(detailKeys, stats, values, field, "analysis-detail-stats")}</details>` : ""}`;
+    ${detailKeys.length ? `<details class="analysis-more"><summary>${t("更多统计")}</summary>${statisticGridHtml(detailKeys, stats, values, field, "analysis-detail-stats")}</details>` : ""}`;
 }
 
 function imageRangeAnalysisCard(config, records = state.records) {
@@ -1604,14 +1640,14 @@ function imageRangeAnalysisCard(config, records = state.records) {
   const scaleTicks = scaleMaximum === 0 ? [0] : Array.from(new Set(Array.from({ length: Math.min(6, scaleMaximum + 1) }, (_, index) => Math.round(index * scaleMaximum / Math.min(5, scaleMaximum)))));
   return `
         <section class="analysis-chart-card heatmap-card">
-          <label class="heatmap-picker-label">查看图片
+          <label class="heatmap-picker-label">${t("查看图片")}
             <select data-heatmap-field>${fields.map(({ item, field }) => `<option value="${escapeHtml(field.id)}">${escapeHtml(item.label || field.label)}</option>`).join("")}</select>
           </label>
           <div class="heatmap-levels" data-heatmap-levels></div>
           <p class="heatmap-sample-count" data-heatmap-count></p>
           <div class="heatmap-image-wrap"><img data-heatmap-image alt="" /><canvas data-heatmap-overlay aria-hidden="true"></canvas></div>
-          <div class="heatmap-scale" role="img" aria-label="热力图色标，0至${scaleMaximum}人"><div class="heatmap-scale-bar" style="background: ${heatmapScaleGradient(scaleMaximum)}"></div><div class="heatmap-scale-ticks">${scaleTicks.map((count) => `<span>${count}</span>`).join("")}</div></div>
-          <p class="heatmap-scale-note">色标：同一区域的标注人数（0–${scaleMaximum} 人）</p>
+          <div class="heatmap-scale" role="img" aria-label="${t("热力图色标，0至{0}人", scaleMaximum)}"><div class="heatmap-scale-bar" style="background: ${heatmapScaleGradient(scaleMaximum)}"></div><div class="heatmap-scale-ticks">${scaleTicks.map((count) => `<span>${count}</span>`).join("")}</div></div>
+          <p class="heatmap-scale-note">${t("色标：同一区域的标注人数（0–{0} 人）", scaleMaximum)}</p>
         </section>
       `;
 }
@@ -1635,7 +1671,7 @@ function initializeImageRangeAnalysis(config, mount, records = state.records) {
     image.alt = field.image.alt || field.label;
     levels.innerHTML = field.levels.length > 1 ? field.levels.map((level) => `<button type="button" data-heatmap-level="${level.id}" aria-pressed="${level.id === activeLevel}">${escapeHtml(level.label)}</button>`).join("") : "";
     const result = countImageRangeParticipants(field, records, activeLevel);
-    count.textContent = `这张图有 ${result.participantCount} 份已标注样本；其中 ${result.levelCount} 份标注了${field.levels[activeLevel - 1].label}。最高重合 ${result.maxCount} 人。`;
+    count.textContent = t("这张图有 {0} 份已标注样本；其中 {1} 份标注了{2}。最高重合 {3} 人。", result.participantCount, result.levelCount, field.levels[activeLevel - 1].label, result.maxCount);
     paintHeatmap(overlay, result, scaleMaximum);
   };
   picker.addEventListener("change", () => { activeLevel = 1; draw(); });
@@ -1651,9 +1687,9 @@ function initializeImageRangeAnalysis(config, mount, records = state.records) {
 function renderImageRangeAnalysis(config) {
   app.innerHTML = `
     <section class="screen analysis-screen">
-      ${pageHeader("简易分析")}
+      ${pageHeader(t("简易分析"))}
       <div class="page-content analysis-content">
-        <p class="analysis-help">每位参与者在同一位置最多计 1 人；颜色边缘仅为显示柔化，人数累计不被改变。</p>
+        <p class="analysis-help">${t("每位参与者在同一位置最多计 1 人；颜色边缘仅为显示柔化，人数累计不被改变。")}</p>
         ${imageRangeAnalysisCard(config)}
       </div>
     </section>`;
@@ -1667,19 +1703,19 @@ function distributionAnalysisCards(config, moduleIndex = 0, records = state.reco
     const themeName = ANALYSIS_THEMES[item.theme] ? item.theme : "blue";
     const theme = ANALYSIS_THEMES[themeName];
     if (!field || !values.length) {
-      return `<section class="analysis-chart-card"><h2>${escapeHtml(item.label || field?.label || item.id)}</h2><div class="analysis-empty">还没有可用于分析的数据</div></section>`;
+      return `<section class="analysis-chart-card"><h2>${escapeHtml(item.label || field?.label || item.id)}</h2><div class="analysis-empty">${t("还没有可用于分析的数据")}</div></section>`;
     }
     const percentileText = (config.percentiles || []).map((percentile) => `P${percentile} ${formatStatistic(quantile(values, percentile), values)} ${field.unit || ""}`.trim()).join(" · ");
     const aggregationText = field.type === "repeatedNumber"
-      ? "每名参与者先取有效重复测量的平均值，再只计入一次"
-      : "每份记录中的有效数值计为一个样本";
+      ? t("每名参与者先取有效重复测量的平均值，再只计入一次")
+      : t("每份记录中的有效数值计为一个样本");
     return `
       <section class="analysis-chart-card" data-chart-theme="${themeName}" style="--chart-color:${theme.base};--chart-fill:${theme.fill}">
-        <div class="analysis-chart-heading"><h2>${escapeHtml(item.label || field.label)}</h2><p>${aggregationText}；柱形为实际人数${values.length > 1 ? "，曲线用于观察分布形状" : "；记录较少时暂不绘制分布曲线"}。<span data-bin-width-note></span></p></div>
+        <div class="analysis-chart-heading"><h2>${escapeHtml(item.label || field.label)}</h2><p>${t("{0}；柱形为实际人数{1}。", aggregationText, values.length > 1 ? t("，曲线用于观察分布形状") : t("；记录较少时暂不绘制分布曲线"))}<span data-bin-width-note></span></p></div>
         ${analysisStatisticsHtml(config, values, field)}
-        <div class="chart-legend"><span class="legend-bar">实际人数</span>${values.length > 1 ? '<span class="legend-line">KDE 分布曲线</span><span class="legend-normal">正态分布参考</span>' : ""}</div>
+        <div class="chart-legend"><span class="legend-bar">${t("实际人数")}</span>${values.length > 1 ? `<span class="legend-line">${t("KDE 分布曲线")}</span><span class="legend-normal">${t("正态分布参考")}</span>` : ""}</div>
         <div class="chart-stage">
-          <svg xmlns="http://www.w3.org/2000/svg" data-analysis-module="${moduleIndex}" data-analysis-chart="${index}" role="img" aria-label="${escapeHtml(item.label || field.label)}，样本数${values.length}${percentileText ? `，${escapeHtml(percentileText)}` : ""}，含人数直方图${values.length > 1 ? "、KDE和正态分布参考" : ""}" preserveAspectRatio="none"></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" data-analysis-module="${moduleIndex}" data-analysis-chart="${index}" role="img" aria-label="${t("{0}，样本数{1}{2}，含人数直方图{3}", escapeHtml(item.label || field.label), values.length, percentileText ? `，${escapeHtml(percentileText)}` : "", values.length > 1 ? t("、KDE和正态分布参考") : "")}" preserveAspectRatio="none"></svg>
           <span class="chart-cursor" hidden></span><span class="chart-tooltip" hidden></span>
         </div>
         ${percentileText ? `<p class="percentile-summary">${escapeHtml(percentileText)}</p>` : ""}
@@ -1696,20 +1732,20 @@ function categoricalAnalysisCards(config, records = state.records) {
       const ratio = Number(option.percentage.toFixed(1));
       return `
         <div class="frequency-row">
-          <div class="frequency-label"><span>${escapeHtml(option.label)}</span><strong>${option.count} 人 · ${ratio}%</strong></div>
-          <div class="frequency-track" role="img" aria-label="${escapeHtml(option.label)}，${option.count}人，占有效答题人数${ratio}%">
+          <div class="frequency-label"><span>${escapeHtml(option.label)}</span><strong>${t("{0} 人 · {1}%", option.count, ratio)}</strong></div>
+          <div class="frequency-track" role="img" aria-label="${t("{0}，{1}人，占有效答题人数{2}%", escapeHtml(option.label), option.count, ratio)}">
             <span class="frequency-fill" style="width:${ratio}%"></span>
           </div>
         </div>`;
     }).join("");
     const note = result.multiple
-      ? "多选题：每个选项按选择它的参与者计数，因此比例相加可能超过 100%。"
-      : "比例以这道题的有效作答人数为分母。";
+      ? t("多选题：每个选项按选择它的参与者计数，因此比例相加可能超过 100%。")
+      : t("比例以这道题的有效作答人数为分母。");
     return `
       <section class="analysis-chart-card">
         <div class="analysis-chart-heading"><h2>${escapeHtml(item.label || field.label)}</h2>
-          <p>有效作答 ${result.respondentCount} 人。 ${note}</p></div>
-        ${result.respondentCount ? `<div class="frequency-results">${rows}</div>` : '<div class="analysis-empty">还没有可用于分析的数据</div>'}
+          <p>${t("有效作答 {0} 人。 {1}", result.respondentCount, note)}</p></div>
+        ${result.respondentCount ? `<div class="frequency-results">${rows}</div>` : `<div class="analysis-empty">${t("还没有可用于分析的数据")}</div>`}
       </section>`;
   }).join("");
 }
@@ -1728,7 +1764,7 @@ function pairedTTestCard(config, records = state.records) {
   const [a, b] = fields;
   const [labelA, labelB] = config.fields.map((item, index) => escapeHtml(item.label || fields[index].label));
   const result = pairedTTest(a, b, records);
-  const unit = a.type === "rating" ? " 分" : a.unit ? ` ${escapeHtml(a.unit)}` : "";
+  const unit = a.type === "rating" ? t(" 分") : a.unit ? ` ${escapeHtml(a.unit)}` : "";
   const format = (value) => {
     if (!Number.isFinite(value)) return "—";
     if (value !== 0 && Math.abs(value) < 0.01) return value.toPrecision(3);
@@ -1741,21 +1777,21 @@ function pairedTTestCard(config, records = state.records) {
     const significant = result.p < 0.05;
     const roundedP = Number(result.p.toPrecision(4));
     const p = result.p < 0.0001 ? "< 0.0001" : significant && roundedP >= 0.05 ? "< 0.05" : `= ${roundedP}`;
-    inference = stat("95% 置信区间", `${result.interval.map(format).join(" ～ ")}${unit}`)
-      + stat("双侧 p 值", escapeHtml(p));
-    interpretation = significant ? "达到统计显著性（α = 0.05）" : "差异证据不足（α = 0.05）";
+    inference = stat(t("95% 置信区间"), `${result.interval.map(format).join(" ～ ")}${unit}`)
+      + stat(t("双侧 p 值"), escapeHtml(p));
+    interpretation = significant ? t("达到统计显著性（α = 0.05）") : t("差异证据不足（α = 0.05）");
   } else {
     interpretation = {
-      insufficient: "有效配对少于 2 组，无法计算检验。",
-      constant: "配对差值没有可估计的变异，无法计算检验。",
-      unavailable: "当前数据无法稳定计算检验。"
+      insufficient: t("有效配对少于 2 组，无法计算检验。"),
+      constant: t("配对差值没有可估计的变异，无法计算检验。"),
+      unavailable: t("当前数据无法稳定计算检验。")
     }[result.status];
   }
   const difference = result.mean === null ? "—" : `${format(result.mean)}${unit}`;
   return `<section class="analysis-chart-card" data-paired-t-test>
     <h3>${labelB} − ${labelA}</h3>
-    <div class="analysis-primary-stats">${stat("平均差（B−A）", difference)}${stat("有效配对数", result.count)}${inference}</div>
-    <p class="analysis-help" style="margin-top: 10px">${interpretation}${result.excluded ? ` · 排除 ${result.excluded} 份不完整或无效记录` : ""}</p>
+    <div class="analysis-primary-stats">${stat(t("平均差（B−A）"), difference)}${stat(t("有效配对数"), result.count)}${inference}</div>
+    <p class="analysis-help" style="margin-top: 10px">${interpretation}${result.excluded ? t(" · 排除 {0} 份不完整或无效记录", result.excluded) : ""}</p>
   </section>`;
 }
 
@@ -1766,15 +1802,15 @@ function timedTaskSummaryCards(config, records = state.records) {
     const valid = answers.filter((answer) => !answer?.interrupted && timedTaskDuration(answer) !== null && timedTaskResultLabel(answer));
     const times = valid.filter((answer) => answer.result === "success").map((answer) => answer.durationMs).sort((a, b) => a - b);
     const rate = valid.length ? `${Number((times.length / valid.length * 100).toFixed(1))}%` : "—";
-    const median = times.length ? `${Number((quantile(times, 50) / 1000).toFixed(2))} 秒` : "—";
+    const median = times.length ? t("{0} 秒", Number((quantile(times, 50) / 1000).toFixed(2))) : "—";
     const title = item.label || [field.stage, field.label].filter(Boolean).join(" · ");
     return `<section class="analysis-chart-card" data-task-summary>
       <h3>${questionLabelHtml({ label: title, variant: field.variant })}</h3>
       <div class="analysis-primary-stats">
-        <div class="analysis-stat"><span>成功率</span><strong>${rate}</strong></div>
-        <div class="analysis-stat"><span>成功用时中位数</span><strong>${median}</strong></div>
+        <div class="analysis-stat"><span>${t("成功率")}</span><strong>${rate}</strong></div>
+        <div class="analysis-stat"><span>${t("成功用时中位数")}</span><strong>${median}</strong></div>
       </div>
-      <p class="analysis-help">成功 ${times.length} / 有效任务记录 ${valid.length}${valid.length < answers.length ? ` · 缺失或不完整 ${answers.length - valid.length} 条` : ""}</p>
+      <p class="analysis-help">${t("成功 {0} / 有效任务记录 {1}{2}", times.length, valid.length, valid.length < answers.length ? t(" · 缺失或不完整 {0} 条", answers.length - valid.length) : "")}</p>
     </section>`;
   }).join("");
 }
@@ -1790,26 +1826,26 @@ function scoreSummaryCard(config, records = state.records) {
     </tr>`;
   }).join("");
   return `<section class="analysis-chart-card" data-score-summary>
-    <table class="score-summary-table" aria-label="评分汇总">
-      <thead><tr><th scope="col">项目</th><th scope="col">平均分</th><th scope="col">中位数</th><th scope="col">有效人数</th></tr></thead>
+    <table class="score-summary-table" aria-label="${t("评分汇总")}">
+      <thead><tr><th scope="col">${t("项目")}</th><th scope="col">${t("平均分")}</th><th scope="col">${t("中位数")}</th><th scope="col">${t("有效人数")}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <p class="analysis-help">每项按有效分数单独计算，空白、无法判断和无效分数不计入。</p>
+    <p class="analysis-help">${t("每项按有效分数单独计算，空白、无法判断和无效分数不计入。")}</p>
   </section>`;
 }
 
 function renderCombinedAnalysis(configs, records = state.records, sampleControls = "") {
   const help = configs.some((config) => config.type === "pairedTTest")
-    ? "结果基于当前有效样本。配对检验使用同一份记录内的两次作答。"
-    : "以下展示当前已采集样本的描述性结果，不代表研究结论。不同题目按照各自的有效样本数统计。";
+    ? t("结果基于当前有效样本。配对检验使用同一份记录内的两次作答。")
+    : t("以下展示当前已采集样本的描述性结果，不代表研究结论。不同题目按照各自的有效样本数统计。");
   const contents = configs.map((config, index) => {
-    const title = config.type === "imageRangeHeatmap" ? "图片区域热力图"
-      : config.type === "categoricalFrequency" ? "评分与选项分布"
-      : config.type === "angleDistribution" ? "角度分布"
-      : config.type === "pairedTTest" ? "配对 t 检验"
-      : config.type === "timedTaskSummary" ? "计时任务汇总"
-      : config.type === "scoreSummary" ? "评分汇总"
-      : "数值统计与分布";
+    const title = config.type === "imageRangeHeatmap" ? t("图片区域热力图")
+      : config.type === "categoricalFrequency" ? t("评分与选项分布")
+      : config.type === "angleDistribution" ? t("角度分布")
+      : config.type === "pairedTTest" ? t("配对 t 检验")
+      : config.type === "timedTaskSummary" ? t("计时任务汇总")
+      : config.type === "scoreSummary" ? t("评分汇总")
+      : t("数值统计与分布");
     const cards = config.type === "imageRangeHeatmap" ? imageRangeAnalysisCard(config, records)
       : config.type === "categoricalFrequency" ? categoricalAnalysisCards(config, records)
       : config.type === "angleDistribution" ? imageAngleAnalysisCards(config, records)
@@ -1825,7 +1861,7 @@ function renderCombinedAnalysis(configs, records = state.records, sampleControls
   }).join("");
   app.innerHTML = `
     <section class="screen analysis-screen">
-      ${pageHeader("简易分析")}
+      ${pageHeader(t("简易分析"))}
       <div class="page-content analysis-content">
         ${sampleControls}
         <p class="analysis-help">${help}</p>
@@ -1849,7 +1885,7 @@ function renderCombinedAnalysis(configs, records = state.records, sampleControls
 function renderSampleGroupAnalysis(configs, field) {
   const groups = field.options.map(({ id, label }) => ({ id, label, records: [] }));
   const byId = new Map(groups.map((group) => [group.id, group]));
-  const unassigned = { label: "未分组", records: [] };
+  const unassigned = { label: t("未分组"), records: [] };
   for (const record of state.records) {
     const group = byId.get(record.answers?.[field.id]?.value) || unassigned;
     group.records.push(record);
@@ -1861,9 +1897,9 @@ function renderSampleGroupAnalysis(configs, field) {
     : firstAvailable;
   const group = groups[index];
   const controls = `
-    <label class="analysis-sample-picker">查看样品
+    <label class="analysis-sample-picker">${t("查看样品")}
       <select data-analysis-sample>${groups.map(({ label, records }, groupIndex) =>
-        `<option value="${groupIndex}" ${groupIndex === index ? "selected" : ""}>${escapeHtml(label)}（${records.length} 份）</option>`).join("")}</select>
+        `<option value="${groupIndex}" ${groupIndex === index ? "selected" : ""}>${t("{0}（{1} 份）", escapeHtml(label), records.length)}</option>`).join("")}</select>
     </label>`;
   renderCombinedAnalysis(configs, group.records, controls);
 }
@@ -1873,7 +1909,7 @@ function renderAnalysis() {
   if (!configs.length) {
     state.view = "home";
     renderHome();
-    showToast("当前问卷没有配置简易分析");
+    showToast(t("当前问卷没有配置简易分析"));
     return;
   }
   const groupField = state.currentTemplate.fields.find(({ id }) => id === state.currentTemplate.sampleGroupField);
@@ -1893,9 +1929,9 @@ function renderAnalysis() {
   const charts = distributionAnalysisCards(config);
   app.innerHTML = `
     <section class="screen analysis-screen">
-      ${pageHeader("简易分析")}
+      ${pageHeader(t("简易分析"))}
       <div class="page-content analysis-content">
-        <p class="analysis-help">在图表上左右移动可查看对应数值、P值和区间人数；中位数以竖向虚线标出。页面上下滚动仍由系统处理，横屏时图表会自动放大。</p>
+        <p class="analysis-help">${t("在图表上左右移动可查看对应数值、P值和区间人数；中位数以竖向虚线标出。页面上下滚动仍由系统处理，横屏时图表会自动放大。")}</p>
         ${charts}
       </div>
     </section>`;
@@ -1908,7 +1944,7 @@ function renderRepeatedNumberField(field, answer) {
     <div class="repeated-number-field">
       ${values.map((value, index) => `
         <label class="repeated-input-row">
-          <span class="repeated-input-label">第${index + 1}次${field.required && index < minimumEntries(field) ? "" : "（选填）"}</span>
+          <span class="repeated-input-label">${t("第{0}次{1}", index + 1, field.required && index < minimumEntries(field) ? "" : t("（选填）"))}</span>
           <span class="input-with-unit">
             <input class="number-input" data-repeat-input="${index}" type="text" inputmode="${field.integer ? "numeric" : "decimal"}" autocomplete="off" value="${escapeHtml(value)}" placeholder="${escapeHtml(field.placeholder || "")}" />
             ${field.unit ? `<span class="unit-label">${escapeHtml(field.unit)}</span>` : ""}
@@ -1924,7 +1960,7 @@ function renderSingleChoice(field, answer, fieldIndex = state.formIndex) {
     const selected = current.value === option.id;
     return `
       <button class="choice-button ${selected ? "selected" : ""}" type="button" data-action="select-single" data-field-index="${fieldIndex}" data-option="${escapeHtml(option.id)}">${escapeHtml(option.label)}</button>
-      ${selected && option.textInput ? `<input class="other-input" data-other-input type="text" inputmode="text" autocomplete="off" value="${escapeHtml(current.otherText || "")}" placeholder="${escapeHtml(option.textInput.placeholder || "")}" aria-label="${escapeHtml(option.textInput.label || "其他说明")}" />` : ""}`;
+      ${selected && option.textInput ? `<input class="other-input" data-other-input type="text" inputmode="text" autocomplete="off" value="${escapeHtml(current.otherText || "")}" placeholder="${escapeHtml(option.textInput.placeholder || "")}" aria-label="${escapeHtml(option.textInput.label || t("其他说明"))}" />` : ""}`;
   }).join("")}</div>`;
 }
 
@@ -1955,7 +1991,7 @@ function questionDescriptionHtml(field, answer) {
     const anchors = [];
     for (let value = field.min; value <= field.max; value += 1) {
       const label = field.labels?.[value]?.short;
-      if (label) anchors.push(`${value} 分表示${label}`);
+      if (label) anchors.push(t("{0} 分表示{1}", value, label));
     }
     if (anchors.length) lines.push(`${anchors.join("，")}。`);
     if (typeof answer === "number") lines.push(field.labels?.[answer]?.help);
@@ -2067,15 +2103,15 @@ function renderImageRange(field, answer, fieldIndex) {
   }).join("");
   const overlays = field.levels.map((level, index) => `<rect width="${width}" height="${height}" fill="${index ? "#d34b50" : "#188d9d"}" opacity="0.48" mask="url(#annotation-mask-${fieldIndex}-${level.id})" pointer-events="none" />`).join("");
   return `<div class="annotation-workspace" data-annotation-index="${fieldIndex}">
-    <svg class="annotation-canvas" viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeHtml(field.image.alt || field.label)}；在图上滑动可涂画范围">
+    <svg class="annotation-canvas" viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${t("{0}；在图上滑动可涂画范围", escapeHtml(field.image.alt || field.label))}">
       <image href="${escapeHtml(formImageSource(field))}" width="${width}" height="${height}" />
       <defs>${masks}</defs>${overlays}
       <rect class="annotation-hit-area" width="${width}" height="${height}" fill="transparent" />
     </svg>
     <div class="annotation-tools">
-      ${field.levels.length === 2 ? `<div class="annotation-segment" data-active-level="1" role="group" aria-label="疼痛等级">${field.levels.map((level) => `<button type="button" data-annotation-level="${level.id}" aria-pressed="${level.id === 1}">${escapeHtml(level.label)}</button>`).join("")}</div>` : `<span class="annotation-level-name">${escapeHtml(field.levels[0].label)}</span>`}
-      <label class="annotation-brush">画笔 <input type="range" data-annotation-brush min="${brushMin}" max="${brushMax}" step="any" value="${brushSize}" aria-label="画笔大小" /><span data-annotation-brush-value></span></label>
-      <div class="annotation-edit-tools"><button type="button" data-annotation-undo>撤销上一笔</button><button type="button" data-annotation-clear>清除所有标记</button></div>
+      ${field.levels.length === 2 ? `<div class="annotation-segment" data-active-level="1" role="group" aria-label="${t("疼痛等级")}">${field.levels.map((level) => `<button type="button" data-annotation-level="${level.id}" aria-pressed="${level.id === 1}">${escapeHtml(level.label)}</button>`).join("")}</div>` : `<span class="annotation-level-name">${escapeHtml(field.levels[0].label)}</span>`}
+      <label class="annotation-brush">${t("画笔")} <input type="range" data-annotation-brush min="${brushMin}" max="${brushMax}" step="any" value="${brushSize}" aria-label="${t("画笔大小")}" /><span data-annotation-brush-value></span></label>
+      <div class="annotation-edit-tools"><button type="button" data-annotation-undo>${t("撤销上一笔")}</button><button type="button" data-annotation-clear>${t("清除所有标记")}</button></div>
     </div>
   </div>`;
 }
@@ -2171,7 +2207,7 @@ function bindImageRange(field, fieldIndex) {
   workspace.querySelector("[data-annotation-undo]").addEventListener("click", () => { answer.strokes.pop(); updateMasks(); persistDraft().catch(reportDraftError); });
   workspace.querySelector("[data-annotation-clear]").addEventListener("click", async () => {
     if (!answer.strokes.length) return;
-    const confirmed = await showConfirm({ title: "清除本页标记？", message: "这张图片的所有标记（包括两个疼痛等级）都会清除，其他图片不受影响。", confirmLabel: "全部清除" });
+    const confirmed = await showConfirm({ title: t("清除本页标记？"), message: t("这张图片的所有标记（包括两个疼痛等级）都会清除，其他图片不受影响。"), confirmLabel: t("全部清除") });
     if (!confirmed) return;
     answer.strokes = [];
     updateMasks();
@@ -2180,7 +2216,7 @@ function bindImageRange(field, fieldIndex) {
 }
 
 function requirementChipHtml(required) {
-  return `<span class="requirement-chip${required ? " is-required" : ""}">${required ? "必填" : "选填"}</span>`;
+  return `<span class="requirement-chip${required ? " is-required" : ""}">${required ? t("必填") : t("选填")}</span>`;
 }
 
 function renderTimedTask(field, fieldIndex, questionNumber) {
@@ -2189,9 +2225,9 @@ function renderTimedTask(field, fieldIndex, questionNumber) {
       <span class="question-number">Q${escapeHtml(questionNumber)}.</span>
       ${requirementChipHtml(field.required)}
     </div>
-    <section aria-label="任务">
+    <section aria-label="${t("任务")}">
       <div class="timed-task-caption">
-        <span class="timed-task-label">任务</span>
+        <span class="timed-task-label">${t("任务")}</span>
         ${field.stage ? `<span class="timed-task-stage" data-task-stage="${escapeHtml(field.stage.trim())}">${escapeHtml(field.stage)}</span>` : ""}
       </div>
       <div class="timed-task-card">
@@ -2200,30 +2236,30 @@ function renderTimedTask(field, fieldIndex, questionNumber) {
         ${field.image?.src ? `<img class="question-image" src="${escapeHtml(formImageSource(field))}" alt="${escapeHtml(field.image.alt || field.label)}" />` : ""}
       </div>
     </section>
-    <section aria-label="计时器">
+    <section aria-label="${t("计时器")}">
       <div class="timed-task-timer-heading">
-        <span>计时器</span>
+        <span>${t("计时器")}</span>
         <span class="timed-task-status" role="status" data-task-status hidden></span>
       </div>
       <div class="timed-task-card">
-        <div class="timed-task-clock" role="timer" aria-label="任务用时" data-task-clock>00:00<small>.00</small></div>
+        <div class="timed-task-clock" role="timer" aria-label="${t("任务用时")}" data-task-clock>00:00<small>.00</small></div>
         <div class="timed-task-buttons">
-          <button class="primary-button" type="button" data-task-toggle>启动</button>
-          <button class="secondary-button" type="button" data-task-reset>复位</button>
+          <button class="primary-button" type="button" data-task-toggle>${t("启动")}</button>
+          <button class="secondary-button" type="button" data-task-reset>${t("复位")}</button>
         </div>
       </div>
     </section>
     <fieldset class="timed-task-results">
-      <legend>操作结果</legend>
+      <legend>${t("操作结果")}</legend>
       <div class="timed-task-buttons">
-        <label><input type="radio" name="task-result-${fieldIndex}" value="success" data-task-result />成功</label>
-        <label><input type="radio" name="task-result-${fieldIndex}" value="failure" data-task-result />失败</label>
+        <label><input type="radio" name="task-result-${fieldIndex}" value="success" data-task-result />${t("成功")}</label>
+        <label><input type="radio" name="task-result-${fieldIndex}" value="failure" data-task-result />${t("失败")}</label>
       </div>
     </fieldset>
     <div class="timed-task-notes">
-      <label for="task-notes-${fieldIndex}">特殊记录${requirementChipHtml(false)}</label>
+      <label for="task-notes-${fieldIndex}">${t("特殊记录{0}", requirementChipHtml(false))}</label>
       ${field.eventLabels?.length ? `<div class="timed-task-events">${field.eventLabels.map((label) => `<button class="secondary-button" type="button" data-task-event="${escapeHtml(label.trim())}"><span aria-hidden="true"></span>${escapeHtml(label.trim())}</button>`).join("")}</div>` : ""}
-      <textarea class="textarea-input" id="task-notes-${fieldIndex}" data-task-notes placeholder="记录操作中的特殊行为…"></textarea>
+      <textarea class="textarea-input" id="task-notes-${fieldIndex}" data-task-notes placeholder="${t("记录操作中的特殊行为…")}"></textarea>
     </div>
     <div class="validation-message" data-validation-for="${fieldIndex}"></div>
   </section>`;
@@ -2262,10 +2298,10 @@ function renderForm() {
   const isLast = pageIndex === pages.length - 1;
   const isPreview = state.draft.mode === "preview";
   const isEdit = state.draft.mode === "edit";
-  const previousLabel = isPreview ? "上一页" : "上一题";
+  const previousLabel = isPreview ? t("上一页") : t("上一题");
   const nextLabel = isLast
-    ? (isPreview ? "预览结束" : isEdit ? "保存修改" : "保存记录")
-    : (isPreview ? "下一页" : "下一题");
+    ? (isPreview ? t("预览结束") : isEdit ? t("保存修改") : t("保存记录"))
+    : (isPreview ? t("下一页") : t("下一题"));
   const standaloneSection = page.items.length === 1 && page.items[0].field.type === "section";
   const annotationItem = page.items.length === 1 && ["imageRange", "imageAngle"].includes(page.items[0].field.type) ? page.items[0] : null;
   const taskItem = page.items.find(({ field }) => field.type === "timedTask");
@@ -2273,8 +2309,8 @@ function renderForm() {
 
   const header = `
     <header class="nav-top-bar form-top-bar">
-      <button class="back-button" type="button" data-action="leave-form" aria-label="${isPreview ? "返回第一页" : isEdit ? "返回记录详情" : "返回首页"}">${backArrowHtml()}</button>
-      <h1>${isPreview ? "问卷预览模式" : isEdit ? "修改记录" : "填写问卷"}</h1>
+      <button class="back-button" type="button" data-action="leave-form" aria-label="${isPreview ? t("返回第一页") : isEdit ? t("返回记录详情") : t("返回首页")}">${backArrowHtml()}</button>
+      <h1>${isPreview ? t("问卷预览模式") : isEdit ? t("修改记录") : t("填写问卷")}</h1>
       <span class="form-counter">${pageIndex + 1}/${pages.length}</span>
     </header>
     <div class="progress-block">
@@ -2308,9 +2344,9 @@ function renderForm() {
         persistDraft().catch(reportDraftError);
       },
       confirmReset: () => showConfirm({
-        title: "复位计时？",
-        message: "本次用时和操作结果将清除，特殊记录会保留。",
-        confirmLabel: "复位"
+        title: t("复位计时？"),
+        message: t("本次用时和操作结果将清除，特殊记录会保留。"),
+        confirmLabel: t("复位")
       })
     });
   }
@@ -2319,12 +2355,12 @@ function renderForm() {
 function renderBackup() {
   app.innerHTML = `
     <section class="screen">
-      ${pageHeader("完整备份与恢复")}
+      ${pageHeader(t("完整备份与恢复"))}
       <div class="page-content"><div class="card backup-panel">
-        <p>完整JSON包含所有问卷模板、已保存记录和草稿。更换测试手机或考虑数据可能丢失时使用。</p>
+        <p>${t("完整JSON包含所有问卷模板、已保存记录和草稿。更换测试手机或考虑数据可能丢失时使用。")}</p>
         <div class="backup-actions">
-          <button class="secondary-button" type="button" data-action="export-backup">导出完整 JSON 备份</button>
-          <button class="danger-button" type="button" data-action="import-backup">从 JSON 恢复整个工具</button>
+          <button class="secondary-button" type="button" data-action="export-backup">${t("导出完整 JSON 备份")}</button>
+          <button class="danger-button" type="button" data-action="import-backup">${t("从 JSON 恢复整个工具")}</button>
         </div>
       </div></div>
     </section>`;
@@ -2372,7 +2408,7 @@ async function startNewForm() {
 
 function reportDraftError(error) {
   console.error(error);
-  showToast(error?.message || "无法保存草稿", 4500);
+  showToast(error?.message || t("无法保存草稿"), 4500);
 }
 
 async function persistDraft() {
@@ -2406,7 +2442,7 @@ async function saveEditedRecord({ validateAll = false } = {}) {
     }
   }
   const existing = await getRecord(state.draft.recordId);
-  if (!existing) throw new Error("需要修改的原记录不存在");
+  if (!existing) throw new Error(t("需要修改的原记录不存在"));
   const updated = { ...existing, answers: deepClone(state.draft.answers), updatedAt: nowIso() };
   await putRecord(updated);
   state.selectedRecord = updated;
@@ -2414,7 +2450,7 @@ async function saveEditedRecord({ validateAll = false } = {}) {
   await refreshContext();
   state.view = "recordDetail";
   render();
-  showToast("修改已保存");
+  showToast(t("修改已保存"));
   return true;
 }
 
@@ -2536,7 +2572,7 @@ async function completeRecord() {
     createdAt: timestamp,
     updatedAt: timestamp
   }, state.draft);
-  showToast("记录已保存");
+  showToast(t("记录已保存"));
 
   state.draft = null;
   state.view = "home";
@@ -2553,7 +2589,7 @@ async function exportXlsx() {
   if (!state.currentTemplate || !state.records.length) return;
   const sheets = responseSheets(state.currentTemplate, state.records, formatDateTime);
   const blob = createXlsxBlob(sheets);
-  const filename = sanitizeFilename(`${state.currentTemplate.title}_V${state.currentTemplate.version}_${compactDate()}_共${state.records.length}份.xlsx`);
+  const filename = sanitizeFilename(t("{0}_V{1}_{2}_共{3}份.xlsx", state.currentTemplate.title, state.currentTemplate.version, compactDate(), state.records.length));
   const file = new File([blob], filename, { type: blob.type });
   await shareOrDownload(file);
 }
@@ -2569,7 +2605,7 @@ async function shareOrDownload(file) {
       return true;
     } catch (error) {
       if (error?.name === "AbortError") return false;
-      console.warn("系统分享失败，改用下载", error);
+      console.warn(t("系统分享失败，改用下载"), error);
     }
   }
   const url = URL.createObjectURL(file);
@@ -2580,11 +2616,11 @@ async function shareOrDownload(file) {
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
-  showToast("文件已生成，请查看系统下载内容");
+  showToast(t("文件已生成，请查看系统下载内容"));
   return true;
 }
 
-async function makeBackupFile(prefix = "AuNote_完整备份") {
+async function makeBackupFile(prefix = t("AuNote_完整备份")) {
   const data = await exportDatabaseState();
   const payload = {
     format: BACKUP_FORMAT,
@@ -2602,33 +2638,33 @@ async function exportBackup() {
 }
 
 function validateBackup(payload) {
-  if (!payload || payload.format !== BACKUP_FORMAT || payload.backupVersion !== BACKUP_VERSION) throw new Error("这不是当前工具支持的完整备份文件");
+  if (!payload || payload.format !== BACKUP_FORMAT || payload.backupVersion !== BACKUP_VERSION) throw new Error(t("这不是当前工具支持的完整备份文件"));
   const data = payload.data;
   for (const key of ["templates", "records", "drafts", "settings"]) {
-    if (!Array.isArray(data?.[key])) throw new Error(`备份中缺少 ${key}`);
+    if (!Array.isArray(data?.[key])) throw new Error(t("备份中缺少 {0}", key));
   }
   const templates = data.templates.map((entry, index) => {
     const template = validateTemplate(entry, { legacy: true });
-    if (entry.key !== undefined && entry.key !== template.key) throw new Error("备份中第 " + (index + 1) + " 份问卷的版本标识不一致");
+    if (entry.key !== undefined && entry.key !== template.key) throw new Error(t("备份中第 ") + (index + 1) + t(" 份问卷的版本标识不一致"));
     return template;
   });
   const templateKeys = new Set(templates.map((template) => template.key));
   const isText = (value) => typeof value === "string" && value.trim() !== "";
   const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
   for (const [name, rows, key] of [
-    ["问卷", templates, "key"],
-    ["记录", data.records, "id"],
-    ["草稿", data.drafts, "templateKey"],
-    ["设置", data.settings, "key"]
+    [t("问卷"), templates, "key"],
+    [t("记录"), data.records, "id"],
+    [t("草稿"), data.drafts, "templateKey"],
+    [t("设置"), data.settings, "key"]
   ]) {
     const seen = new Set();
     for (const [index, row] of rows.entries()) {
-      const error = "备份中第 " + (index + 1) + " 条" + name;
-      if (!isObject(row) || !isText(row[key]) || seen.has(row[key])) throw new Error(error + "的标识缺失或重复");
-      if ((name === "记录" || name === "草稿") && (!templateKeys.has(row.templateKey) || !isObject(row.answers))) {
-        throw new Error(error + "缺少对应问卷或答案");
+      const error = t("备份中第 ") + (index + 1) + t(" 条") + name;
+      if (!isObject(row) || !isText(row[key]) || seen.has(row[key])) throw new Error(error + t("的标识缺失或重复"));
+      if ((rows === data.records || rows === data.drafts) && (!templateKeys.has(row.templateKey) || !isObject(row.answers))) {
+        throw new Error(error + t("缺少对应问卷或答案"));
       }
-      if (name === "记录" && !isText(row.createdAt)) throw new Error(error + "缺少有效的创建时间");
+      if (rows === data.records && !isText(row.createdAt)) throw new Error(error + t("缺少有效的创建时间"));
       seen.add(row[key]);
     }
   }
@@ -2640,48 +2676,48 @@ async function importTemplateFile(file) {
   try {
     parsed = JSON.parse(await file.text());
   } catch (error) {
-    throw new Error(`文件“${file.name}”不是有效JSON：${error.message}`);
+    throw new Error(t("文件“{0}”不是有效JSON：{1}", file.name, error.message));
   }
   const input = normalizeTemplateImport(parsed);
   const template = validateTemplate({ ...input, importedAt: nowIso() });
-  if (await getTemplate(template.key)) throw new Error("相同问卷和版本已经存在；本工具不会覆盖已有问卷");
+  if (await getTemplate(template.key)) throw new Error(t("相同问卷和版本已经存在；本工具不会覆盖已有问卷"));
   await putTemplate(template);
   await refreshContext();
   await loadTemplateCounts();
   state.view = "templates";
   render();
   restoreWindowScroll(0);
-  showToast("问卷已导入");
+  showToast(t("问卷已导入"));
 }
 
 async function restoreBackupFile(file) {
   const payload = JSON.parse(await file.text());
   const data = validateBackup(payload);
   const confirmed = await showConfirm({
-    title: "恢复完整备份？",
-    message: "备份内容将替换当前工具中的全部问卷、记录和草稿。继续前会自动导出一份当前完整备份。",
-    confirmLabel: "继续恢复"
+    title: t("恢复完整备份？"),
+    message: t("备份内容将替换当前工具中的全部问卷、记录和草稿。继续前会自动导出一份当前完整备份。"),
+    confirmLabel: t("继续恢复")
   });
   if (!confirmed) return;
 
-  const safetyFile = await makeBackupFile("恢复前自动备份");
+  const safetyFile = await makeBackupFile(t("恢复前自动备份"));
   if (!(await shareOrDownload(safetyFile))) {
-    showToast("已取消恢复，现有数据未更改");
+    showToast(t("已取消恢复，现有数据未更改"));
     return;
   }
   // A download request or resolved share does not prove a recoverable file exists.
   const safetySaved = await showConfirm({
-    title: "确认安全备份已保存？",
-    message: "请确认已保存“恢复前自动备份”文件，再替换当前数据。尚未保存或不确定时，请取消恢复。",
-    confirmLabel: "已保存，继续恢复",
-    cancelLabel: "取消恢复"
+    title: t("确认安全备份已保存？"),
+    message: t("请确认已保存“恢复前自动备份”文件，再替换当前数据。尚未保存或不确定时，请取消恢复。"),
+    confirmLabel: t("已保存，继续恢复"),
+    cancelLabel: t("取消恢复")
   });
   if (!safetySaved) {
-    showToast("已取消恢复，现有数据未更改");
+    showToast(t("已取消恢复，现有数据未更改"));
     return;
   }
   await replaceDatabaseState(data);
-  window.alert("恢复完成，工具将重新打开。");
+  window.alert(t("恢复完成，工具将重新打开。"));
   location.reload();
 }
 
@@ -2694,7 +2730,7 @@ async function selectTemplate(key) {
 }
 
 async function openTemplateOverview(key) {
-  const template = normalizeStoredOptions(await getTemplate(key));
+  const template = displayTemplate(await getTemplate(key));
   if (!template) return;
   state.selectedTemplate = template;
   state.selectedTemplateDraft = await getDraft(template.key) || null;
@@ -2708,13 +2744,13 @@ async function openTemplateOverview(key) {
 }
 
 async function removeTemplate(key) {
-  const template = normalizeStoredOptions(await getTemplate(key));
+  const template = displayTemplate(await getTemplate(key));
   if (!template) return;
   const [count, draft] = await Promise.all([countRecords(key), getDraft(key)]);
   const confirmed = await showConfirm({
-    title: "删除问卷？",
-    message: `将永久删除“${template.title}” V${template.version} 及其 ${count} 条已保存记录${draft ? "和 1 份草稿" : ""}。此操作不可撤销，请先确认已经导出需要的数据。`,
-    confirmLabel: "删除问卷"
+    title: t("删除问卷？"),
+    message: t("将永久删除“{0}” V{1} 及其 {2} 条已保存记录{3}。此操作不可撤销，请先确认已经导出需要的数据。", template.title, template.version, count, draft ? t("和 1 份草稿") : ""),
+    confirmLabel: t("删除问卷")
   });
   if (!confirmed) return;
 
@@ -2728,7 +2764,7 @@ async function removeTemplate(key) {
   state.selectedTemplateDraft = null;
   state.view = "templates";
   render();
-  showToast("问卷及其本地数据已删除");
+  showToast(t("问卷及其本地数据已删除"));
 }
 
 async function openRecord(id) {
@@ -2741,7 +2777,7 @@ async function editSelectedRecord(startIndex = 0) {
   if (!state.selectedRecord || state.selectedRecord.templateKey !== state.currentTemplate?.key) return;
   const existingDraft = await getDraft(state.currentTemplate.key);
   if (existingDraft) {
-    showToast("当前问卷已有草稿，请先继续或废弃草稿");
+    showToast(t("当前问卷已有草稿，请先继续或废弃草稿"));
     return;
   }
   const timestamp = nowIso();
@@ -2765,9 +2801,9 @@ async function removeRecord(id) {
   if (!record) return;
   const label = recordName(record);
   const confirmed = await showConfirm({
-    title: "删除样本？",
-    message: `将永久删除“${label}”的样本数据，此操作不可撤销。`,
-    confirmLabel: "删除样本"
+    title: t("删除样本？"),
+    message: t("将永久删除“{0}”的样本数据，此操作不可撤销。", label),
+    confirmLabel: t("删除样本")
   });
   if (!confirmed) return;
   await deleteRecord(record.id);
@@ -2775,7 +2811,7 @@ async function removeRecord(id) {
   await refreshContext();
   state.view = "records";
   render();
-  showToast("样本已删除");
+  showToast(t("样本已删除"));
 }
 
 async function removeSelectedRecord() {
@@ -2865,7 +2901,7 @@ function bindSwipeRows() {
 
 async function handleAction(action, element) {
   if (state.draft?.mode !== "preview" && state.timedTask?.isRunning() && ["previous-question", "next-question", "leave-form"].includes(action)) {
-    showValidation("请先结束计时，再离开本题。");
+    showValidation(t("请先结束计时，再离开本题。"));
     return;
   }
   switch (action) {
@@ -2919,9 +2955,9 @@ async function handleAction(action, element) {
       if (state.draft) { state.formIndex = savedDraftQuestionIndex(); state.view = "form"; render(); }
       break;
     case "discard-draft":
-      if (await showConfirm({ title: "废弃草稿？", message: "当前草稿数据将被永久删除，此操作不可撤销。", confirmLabel: "废弃草稿" })) {
+      if (await showConfirm({ title: t("废弃草稿？"), message: t("当前草稿数据将被永久删除，此操作不可撤销。"), confirmLabel: t("废弃草稿") })) {
         if (state.draft) await deleteDraft(state.draft);
-        await refreshContext(); render(); showToast("草稿已废弃");
+        await refreshContext(); render(); showToast(t("草稿已废弃"));
       }
       break;
     case "leave-form":
@@ -2930,7 +2966,7 @@ async function handleAction(action, element) {
         state.formIndex = currentFormPage().pages[0].items[0].fieldIndex;
         render();
       } else if (state.draft?.mode === "edit") await saveEditedRecord();
-      else { captureCurrentPage(); await persistDraft(); await refreshContext(); state.view = "home"; render(); showToast("草稿已保存"); }
+      else { captureCurrentPage(); await persistDraft(); await refreshContext(); state.view = "home"; render(); showToast(t("草稿已保存")); }
       break;
     case "previous-question": await moveQuestion(-1); break;
     case "next-question": await moveQuestion(1); break;
@@ -3021,7 +3057,7 @@ app.addEventListener("click", async (event) => {
     element.disabled = true;
     void checkForUpdates().catch((error) => {
       console.error(error);
-      showToast("无法检查更新，请稍后重试");
+      showToast(t("无法检查更新，请稍后重试"));
     }).finally(() => {
       state.updateCheckInProgress = false;
       if (element.isConnected) element.disabled = false;
@@ -3033,7 +3069,7 @@ app.addEventListener("click", async (event) => {
     await handleAction(element.dataset.action, element);
   } catch (error) {
     console.error(error);
-    showToast(error?.message || "操作失败");
+    showToast(error?.message || t("操作失败"));
   } finally {
     state.actionBusy = false;
   }
@@ -3116,7 +3152,7 @@ templateFileInput.addEventListener("change", async () => {
     await importTemplateFile(file);
   } catch (error) {
     console.error(error);
-    window.alert(`问卷导入失败：${error.message}`);
+    window.alert(t("问卷导入失败：{0}", error.message));
   }
 });
 
@@ -3128,22 +3164,22 @@ backupFileInput.addEventListener("change", async () => {
     await restoreBackupFile(file);
   } catch (error) {
     console.error(error);
-    window.alert(`恢复失败：${error.message}`);
+    window.alert(t("恢复失败：{0}", error.message));
   }
 });
 
 function askWorkerInfo(worker) {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    const timer = setTimeout(() => resolve({ version: "新版", summary: "本次更新包含功能改进和问题修复。" }), 1000);
+    const timer = setTimeout(() => resolve({ version: t("新版"), summary: t("本次更新包含功能改进和问题修复。") }), 1000);
     channel.port1.onmessage = (event) => {
       clearTimeout(timer);
       resolve({
-        version: event.data?.version || "新版",
-        summary: event.data?.summary || "本次更新包含功能改进和问题修复。"
+        version: event.data?.version || t("新版"),
+        summary: event.data?.summary || t("本次更新包含功能改进和问题修复。")
       });
     };
-    worker.postMessage({ type: "GET_VERSION_INFO" }, [channel.port2]);
+    worker.postMessage({ type: "GET_VERSION_INFO", language }, [channel.port2]);
   });
 }
 
@@ -3163,23 +3199,23 @@ async function showUpdate(worker, { manual = false, info = null } = {}) {
   state.deferredUpdate = null;
   state.waitingWorker = worker;
   state.waitingWorkerInfo = workerInfo;
-  updateTitle.textContent = `新版本已就绪 V${workerInfo.version}`;
-  updateSummary.textContent = `${workerInfo.summary} 可立即刷新页面。关闭提示后，下次打开仍可能自动使用新版。`;
+  updateTitle.textContent = t("新版本已就绪 V{0}", workerInfo.version);
+  updateSummary.textContent = t("{0} 可立即刷新页面。关闭提示后，下次打开仍可能自动使用新版。", workerInfo.summary);
   updateDialog.hidden = false;
   document.body.classList.add("dialog-open");
 }
 
 async function checkForUpdates() {
   if (!("serviceWorker" in navigator) || !window.isSecureContext) {
-    showToast("当前环境不支持程序更新检查");
+    showToast(t("当前环境不支持程序更新检查"));
     return;
   }
   if (!navigator.onLine) {
-    showToast("当前处于离线状态，请联网后再检查更新");
+    showToast(t("当前处于离线状态，请联网后再检查更新"));
     return;
   }
 
-  showToast("正在检查更新…", UPDATE_CHECK_TIMEOUT_MS);
+  showToast(t("正在检查更新…"), UPDATE_CHECK_TIMEOUT_MS);
   let timeoutId;
   try {
     const registration = await Promise.race([
@@ -3201,15 +3237,15 @@ async function checkForUpdates() {
       return;
     }
     if (registration.installing) {
-      showToast("正在准备新版本，完成后会显示更新提示");
+      showToast(t("正在准备新版本，完成后会显示更新提示"));
       return;
     }
-    showToast(`当前已是最新版本 V${APP_VERSION}`);
+    showToast(t("当前已是最新版本 V{0}", APP_VERSION));
   } catch (error) {
     console.error(error);
     showToast(error.message === "UPDATE_CHECK_TIMEOUT"
-      ? "检查更新超时，仍可继续使用；请稍后重试"
-      : "无法检查更新，请确认网络连接后重试");
+      ? t("检查更新超时，仍可继续使用；请稍后重试")
+      : t("无法检查更新，请确认网络连接后重试"));
   } finally {
     clearTimeout(timeoutId);
   }
@@ -3248,12 +3284,12 @@ updateSkip.addEventListener("click", async () => {
   const version = state.waitingWorkerInfo?.version;
   if (version) await setSetting("skippedAppVersion", version);
   closeUpdateDialog();
-  showToast(version ? `不再提醒 V${version}` : "不再提醒此版本");
+  showToast(version ? t("不再提醒 V{0}", version) : t("不再提醒此版本"));
 });
 
 updateButton.addEventListener("click", () => {
   if (state.view === "form") {
-    showToast("请先返回首页，草稿保存后再更新");
+    showToast(t("请先返回首页，草稿保存后再更新"));
     return;
   }
   closeUpdateDialog();

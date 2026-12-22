@@ -2,6 +2,12 @@
 
 更新日期：2026-12-22。本文是开发交接入口。问卷字段细节以 docs/questionnaire-template.md 和 js/questionnaire-schema.js 为准，协作规则以根目录 AGENTS.md 为准。
 
+## V1.5.7 中英文界面
+
+浏览器首选语言为中文时显示简体中文，其他语言使用英文。重开后生效，离线也可用。未修改的内置问卷按语言显示，用户问卷保留原文。切换语言不写回问卷、样本和草稿。工作簿的界面列名跟随语言，Annotations 和 AngleFields 元数据字段保持兼容。英文示例仅供手动导入。
+
+[English README](../README.en.md) · [English quick start](quick-start.en.md) · [English sample](../examples/headphone-fit.en.json)
+
 ## V1.5.6 样本与版本隔离
 
 从问卷管理的信息按钮进入概览，选择版本后点「选择此问卷」。每个版本独立采集、分析、导出。已有样本时编辑题目需确认另存新版本，旧记录的 templateKey 保持不变。此前已被旧版本重写的题目或样本关联无法自动还原，请按原始备份核对。无需升级数据库或批量迁移。

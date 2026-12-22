@@ -11,7 +11,7 @@ const browser = await chromium.launch({
 const failures = [];
 const passed = [];
 async function check(name, test) {
-  const context = await browser.newContext({ acceptDownloads: true, serviceWorkers: "block" });
+  const context = await browser.newContext({ locale: "zh-CN", acceptDownloads: true, serviceWorkers: "block" });
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(15000);

@@ -5,7 +5,7 @@ import JSZip from "jszip";
 
 const base = process.env.AUNOTE_TEST_URL || "http://127.0.0.1:4196/";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.AUNOTE_CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" });
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
@@ -148,7 +148,7 @@ try {
   await page.locator('[data-action="start-form"]').click();
   await setAngle(22);
   await context.setOffline(false);
-  const desktop = await browser.newContext({ viewport: { width: 1024, height: 900 } });
+  const desktop = await browser.newContext({ locale: "zh-CN", viewport: { width: 1024, height: 900 } });
   const desktopPage = await desktop.newPage();
   await desktopPage.goto(new URL("preview/image-angle.html", base).href, { waitUntil: "networkidle" });
   await desktopPage.locator('[data-action="start-form"]').click();

@@ -34,7 +34,7 @@ const base = process.env.AUNOTE_TEST_URL || "http://127.0.0.1:4198/";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.AUNOTE_CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" });
 try {
   async function verifyExport(input, samples, privateCheck = false) {
-    const context = await browser.newContext({ acceptDownloads: true, serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ locale: "zh-CN", acceptDownloads: true, serviceWorkers: "block", viewport: { width: 390, height: 844 } });
     try {
       const page = await context.newPage();
       const errors = [];

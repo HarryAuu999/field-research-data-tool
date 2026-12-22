@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 
 const browser = await chromium.launch({ executablePath: process.env.AUNOTE_CHROME_PATH });
 try {
-  const context = await browser.newContext({ viewport: { width: 402, height: 874 } });
+  const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 402, height: 874 } });
   const page = await context.newPage();
   const row = (key) => page.locator(`[data-template-row="${key}"]`);
   const action = (name) => page.locator(`[data-action="${name}"]`);

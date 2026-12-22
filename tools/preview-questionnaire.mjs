@@ -74,6 +74,13 @@ function phonePreview(content, title) {
 </head>
 <body>
   <iframe title="问卷预览" srcdoc="${escapeHtml(content)}"></iframe>
+  <script>
+    if (!/^zh(?:[-_]|$)/i.test(navigator.language)) {
+      document.documentElement.lang = "en";
+      document.title = document.title.replace("问卷预览", "Survey preview");
+      document.querySelector("iframe").title = "Survey preview";
+    }
+  </script>
 </body>
 </html>`;
 }
@@ -112,10 +119,10 @@ try {
       try {
         const { openQuestionnairePreview } = await import("aunote/app.js");
         const { template, images } = JSON.parse(document.querySelector("#questionnaire-preview-data").textContent);
-        document.title = \`问卷预览 · \${template.title}\`;
+        document.title = (document.documentElement.lang === "en" ? "Survey preview" : "问卷预览") + " · " + template.title;
         openQuestionnairePreview(template, { images });
       } catch (error) {
-        document.querySelector("#app").textContent = \`无法打开问卷预览：\${error.message}\`;
+        document.querySelector("#app").textContent = (/^zh/i.test(navigator.language) ? "无法打开问卷预览：" : "Unable to open preview. ") + error.message;
         console.error(error);
       }
     </script>`;

@@ -20,7 +20,7 @@ try {
   browser = await chromium.launch({
     executablePath: process.env.AUNOTE_CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
   });
-  const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ locale: "zh-CN", offline: true, viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   const frame = page.frameLocator("iframe");
   const errors = [];

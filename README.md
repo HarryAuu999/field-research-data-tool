@@ -1,5 +1,7 @@
 # AuNote
 
+**简体中文** · [English](README.en.md)
+
 **从研究想法到数据洞察，让用户研究更简单。**
 
 AuNote 是一款面向用户研究的轻量级 PWA 工具。你可以用自然语言或现有研究文档与 AI 协作设计问卷，再用 AuNote 在现场采集数据、随时查看简易分析，并导出 Excel 开展后续研究。
@@ -7,6 +9,8 @@ AuNote 是一款面向用户研究的轻量级 PWA 工具。你可以用自然�
 无需编程基础或自建服务器。支持添加到手机主屏幕，离线记录。**研究数据保存在本地设备。**
 
 **[开始使用 AuNote ↗](https://harryauu999.github.io/field-research-data-tool/)** · [AI 问卷协作指南](docs/questionnaire-ai-guide.md) · [图片标注研究指南](docs/image-annotation-ai-guide.md)
+
+应用跟随浏览器首选语言。中文环境显示简体中文，其他语言环境显示英文。更改语言后重新打开即可。自己导入的问卷和填写内容保留原文。
 
 ## 从想法到分析
 
@@ -55,7 +59,7 @@ AuNote 可以把不同参与者在相同底图上的标注叠加为**人数热�
 
 没有合适的底图？可以提供已有图片，也可以与外部 AI 协作设计、生成适合标注的底图。可参考[AI 图片标注研究指南](docs/image-annotation-ai-guide.md)和项目内置的[产品与耳部接触与疼痛范围研究示例](examples/ear-image-range-test.json)。
 
-**简易分析示例 · 耳部接触范围热力图。** 这张图汇总了 9 份侧面标注，色标表示同一区域的标注人数，最高重合 9 人。
+**简易分析示例 · 耳部接触范围热力图。** 这张图汇总了 9 份模拟侧面标注，仅供演示，色标表示同一区域的标注人数，最高重合 9 人。
 
 <img src="docs/images/contact-heatmap-example.jpg" width="360" alt="耳部接触范围人数热力图，9 份标注，色标 0–9 人，最高重合 9 人">
 
@@ -87,6 +91,8 @@ AuNote 无需账户。问卷、草稿、样本和简易分析在设备本地处�
 4. 导出 Excel 进行后续分析；定期导出完整 JSON 用于备份与恢复。
 
 ## 指南与示例
+
+[英文入门指南](docs/quick-start.en.md) · [英文示例问卷](examples/headphone-fit.en.json)
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |

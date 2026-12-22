@@ -1,3 +1,4 @@
+import { t } from "./i18n.js?v=1.5.7";
 const DB_NAME = "research-notebook";
 const DB_VERSION = 1;
 
@@ -20,8 +21,8 @@ function requestToPromise(request) {
 function transactionDone(transaction) {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error || new Error("数据库操作已取消"));
-    transaction.onerror = () => reject(transaction.error || new Error("数据库操作失败"));
+    transaction.onabort = () => reject(transaction.error || new Error(t("数据库操作已取消")));
+    transaction.onerror = () => reject(transaction.error || new Error(t("数据库操作失败")));
   });
 }
 
@@ -48,7 +49,7 @@ export function openDatabase() {
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error("数据库正在被其他页面使用，请关闭其他页面后重试"));
+    request.onblocked = () => reject(new Error(t("数据库正在被其他页面使用，请关闭其他页面后重试")));
   });
 
   return databasePromise;
@@ -115,10 +116,10 @@ export async function saveEditedQuestionnaire(template, editorDraftKey, sourceKe
   let failure;
   count.onsuccess = () => {
     const original = source.result;
-    if (!original || original.id !== template.id) failure = "原问卷已经不存在";
-    else if (draft.result) failure = "这份问卷有未完成草稿，请先处理草稿后再保存修改";
+    if (!original || original.id !== template.id) failure = t("原问卷已经不存在");
+    else if (draft.result) failure = t("这份问卷有未完成草稿，请先处理草稿后再保存修改");
     else if (sourceKey === template.key && count.result && JSON.stringify(original.fields) !== JSON.stringify(template.fields)) {
-      failure = "已有样本，请重新保存为新版本";
+      failure = t("已有样本，请重新保存为新版本");
     }
     if (failure) return tx.abort();
     if (sourceKey === template.key) templates.put(template);
@@ -144,7 +145,7 @@ export const deleteRecord = (id) => deleteOne(STORES.records, id);
 
 export const getDraft = (templateKey) => getOne(STORES.drafts, templateKey);
 const comparisonOrderKey = (templateId) => `comparisonNextOrder:${templateId}`;
-const conflict = "草稿已在其他页面更改，请保留当前输入并刷新后查看";
+const conflict = t("草稿已在其他页面更改，请保留当前输入并刷新后查看");
 
 // Reserve a draft and (for A/B studies) its order in one transaction.
 export async function startDraft(template, draft, firstFieldIndexes) {
@@ -159,8 +160,8 @@ export async function startDraft(template, draft, firstFieldIndexes) {
   const saved = { ...draft, revision: crypto.randomUUID() };
   let failure;
   existing.onsuccess = () => {
-    if (existing.result) failure = "此问卷已有草稿，请继续填写";
-    else if (!source.result || source.result.importedAt !== template.importedAt) failure = "问卷已更改，请刷新后重试";
+    if (existing.result) failure = t("此问卷已有草稿，请继续填写");
+    else if (!source.result || source.result.importedAt !== template.importedAt) failure = t("问卷已更改，请刷新后重试");
     if (failure) return tx.abort();
     if (next) {
       const order = next.result?.value === "BA" ? "BA" : "AB";
@@ -217,7 +218,7 @@ function enqueueDraft(draft, operation, record) {
 export const putDraft = (draft) => enqueueDraft(draft, "save");
 export const deleteDraft = (draft) => enqueueDraft(draft, "discard");
 export function completeDraft(record, draft) {
-  if (record.templateKey !== draft.templateKey) throw new Error("草稿与问卷版本不一致");
+  if (record.templateKey !== draft.templateKey) throw new Error(t("草稿与问卷版本不一致"));
   return enqueueDraft(draft, "complete", record);
 }
 

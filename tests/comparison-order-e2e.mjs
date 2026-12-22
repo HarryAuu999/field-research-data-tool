@@ -37,7 +37,7 @@ const browser = await chromium.launch({
   executablePath: process.env.AUNOTE_CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
 });
 try {
-  const context = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const page = await context.newPage();
   const action = (name) => page.locator(`[data-action="${name}"]`);
   const toggle = page.locator("[data-task-toggle]");

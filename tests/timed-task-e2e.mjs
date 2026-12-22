@@ -6,7 +6,7 @@ import JSZip from "jszip";
 const url = process.env.AUNOTE_TEST_URL || "http://127.0.0.1:4173/";
 const browser = await chromium.launch({ executablePath: process.env.AUNOTE_CHROME_PATH });
 try {
-  const context = await browser.newContext({
+  const context = await browser.newContext({ locale: "zh-CN",
     viewport: { width: 402, height: 874 },
     deviceScaleFactor: 3,
     isMobile: true,

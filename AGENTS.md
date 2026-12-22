@@ -17,6 +17,11 @@ AuNote 是一个主要在 iPhone 上使用的本地离线 PWA，帮助研究人�
 - 发布前核对 `js/app.js` 与 `sw.js` 的应用版本号一致。
 - 未经用户明确要求，不得推送或发布到 GitHub；先保留本地版本供用户网页验证。
 
+## 双语维护
+
+- 用户界面文案用 `js/i18n.js` 的 `t()`，按浏览器首选语言显示中文或英文。只翻译程序文案和未改动的内置示例，禁止全局替换用户内容、选项 ID、记录或备份。双语回归运行 `node tests/language-e2e.mjs`。
+- README.md 与 README.en.md 互链。更新功能、导入或隐私说明时同步两版。英文指南在 docs/quick-start.en.md，英文示例不自动加入用户问卷库。
+
 ## 技术与目录
 
 - 使用原生 HTML、CSS、JavaScript，无构建步骤。

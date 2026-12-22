@@ -1,22 +1,23 @@
+import { t } from "./i18n.js?v=1.5.7";
 const TYPE_LABELS = {
-  shortText: "短文字",
-  longText: "长文字",
-  number: "数字",
-  repeatedNumber: "重复数字",
-  singleChoice: "单选",
-  multiChoice: "多选",
-  rating: "评分",
-  timedTask: "计时任务",
-  imageRange: "图片范围标注",
-  imageAngle: "图片角度",
-  section: "标题与备注"
+  shortText: t("短文字"),
+  longText: t("长文字"),
+  number: t("数字"),
+  repeatedNumber: t("重复数字"),
+  singleChoice: t("单选"),
+  multiChoice: t("多选"),
+  rating: t("评分"),
+  timedTask: t("计时任务"),
+  imageRange: t("图片范围标注"),
+  imageAngle: t("图片角度"),
+  section: t("标题与备注")
 };
 
 export const EDITABLE_FIELD_TYPES = Object.entries(TYPE_LABELS).filter(([value]) => !["imageRange", "imageAngle"].includes(value)).map(([value, label]) => ({ value, label }));
 export const SUPPORTED_FIELD_TYPES = new Set(Object.keys(TYPE_LABELS));
 
 export function fieldTypeName(type) {
-  return TYPE_LABELS[type] || "专用题型";
+  return TYPE_LABELS[type] || t("专用题型");
 }
 
 export function nextQuestionnaireVersion(version) {
@@ -55,19 +56,19 @@ export function makeQuestion(type, fields = []) {
   const common = {
     id: newFieldId(type, fields),
     type,
-    label: type === "section" ? "新标题" : "新问题",
+    label: type === "section" ? t("新标题") : t("新问题"),
     description: "",
     required: false
   };
   if (["shortText", "longText"].includes(type)) return { ...common, placeholder: "" };
   if (type === "number") return { ...common, placeholder: "", unit: "", integer: false };
   if (type === "repeatedNumber") return { ...common, repeatCount: 3, minEntries: 1, unit: "", placeholder: "" };
-  if (type === "timedTask") return { ...common, label: "新任务", required: true };
+  if (type === "timedTask") return { ...common, label: t("新任务"), required: true };
   if (["singleChoice", "multiChoice"].includes(type)) {
     const field = { ...common, options: [] };
     field.options = [
-      { id: newOptionId(field), label: "选项1" },
-      { id: newOptionId({ ...field, options: [{ id: field.options?.[0]?.id }] }), label: "选项2" }
+      { id: newOptionId(field), label: t("选项1") },
+      { id: newOptionId({ ...field, options: [{ id: field.options?.[0]?.id }] }), label: t("选项2") }
     ];
     return field;
   }
@@ -77,9 +78,9 @@ export function makeQuestion(type, fields = []) {
       min: 1,
       max: 5,
       labels: {
-        "1": { short: "最低", help: "" },
-        "3": { short: "中间", help: "" },
-        "5": { short: "最高", help: "" }
+        "1": { short: t("最低"), help: "" },
+        "3": { short: t("中间"), help: "" },
+        "5": { short: t("最高"), help: "" }
       }
     };
   }
@@ -88,7 +89,7 @@ export function makeQuestion(type, fields = []) {
 }
 
 export function changeQuestionType(field, type, fields = []) {
-  if (!SUPPORTED_FIELD_TYPES.has(type)) throw new Error(`不支持的题型：${type}`);
+  if (!SUPPORTED_FIELD_TYPES.has(type)) throw new Error(t("不支持的题型：{0}", type));
   const changed = makeQuestion(type, fields.filter((item) => item.id !== field.id));
   changed.id = field.id;
   changed.label = field.label;
@@ -107,7 +108,7 @@ export function duplicateTemplate(source, analysis) {
   delete copy.importedAt;
   copy.id = newQuestionnaireId(source.id);
   copy.version = "1.0";
-  copy.title = `${source.title}（副本）`;
+  copy.title = t("{0}（副本）", source.title);
   if (analysis && !copy.analysis) copy.analysis = JSON.parse(JSON.stringify(analysis));
   return copy;
 }

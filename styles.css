@@ -1479,3 +1479,15 @@ html.annotation-page, html.annotation-page body { height: 100%; overflow: hidden
   .analysis-content { padding-inline: 20px; }
   .chart-stage { height: clamp(300px, 74vh, 430px); }
 }
+
+/* Keep longer English navigation labels readable on narrow phones. */
+html:lang(en) .loading-screen [lang="zh-CN"],
+html:lang(zh) .loading-screen [lang="en"] { display: none; }
+html:lang(en) .nav-top-bar { grid-template-columns: 52px minmax(0, 1fr) 52px; }
+html:lang(en) .nav-side { width: auto; }
+html:lang(en) .form-counter { min-width: 0; width: auto; }
+html:lang(en) .nav-top-bar h1 { white-space: normal; }
+html:lang(en) .annotation-segment { min-width: 0; }
+html:lang(en) .annotation-segment button { padding-inline: 10px; }
+html:lang(en) .annotation-edit-tools { margin-inline-start: auto; }
+html:lang(en) .analysis-help [data-bin-width-note]::before { content: " "; }
